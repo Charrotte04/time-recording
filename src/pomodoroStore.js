@@ -103,17 +103,20 @@ export function createPomodoroStore({local=availableStorage('localStorage'),sess
    const applies=action&&(action.type!=='setFocusState'||current.timer.pendingFocus)&&
     ((action.type==='abandon'||action.type==='setFocusState')
     ? current.run?.id===runId&&(current.timer.deadline!==null||current.timer.pendingFocus)
-    : action.type==='confirm'&&action.focusId
-     ? current.timer.pendingFocus?.id===action.focusId
+    : (action.type==='confirm'||action.type==='extend')&&action.focusId
+     ? current.timer.pendingFocus?.id===action.focusId&&
+       (action.finishedAt===undefined||current.timer.pendingFocus.finishedAt===action.finishedAt)
      : action.type==='saveConfirmedFocusState'||current.revision===revision)
    let timer=applies?updatePomodoro(current.timer,action,now):settlePomodoro(current.timer,now)
-   if(recordFocus&&timer.completedFocusId!==current.timer.completedFocusId){
+   if(recordFocus&&timer.completed>current.timer.completed){
     const focus=settlePomodoro(current.timer,now)
-    timer={...timer,recordResult:recordFocus({...focus.pendingFocus,confirmedAt:timer.completedFocusAt},focus.goal,focus.categoryId)}
+    timer={...timer,recordResult:recordFocus({...focus.pendingFocus,confirmedAt:timer.completedFocusAt,
+     ...(focus.extension?{extensionFrom:focus.extension.confirmedAt}:{})},focus.goal,focus.categoryId)}
    }
    let run=current.run
    if(applies&&timer!==current.timer){
     if(action.type==='start'&&timer.deadline!==null)run=newRun(timer,action.focusId)
+    if(action.type==='extend'&&timer.deadline!==null)run=newRun(timer,`${timer.focusId}:extension`)
     if(action.type==='abandon')run=null
    }
    // Keep the last run after settlement so an audio-enabled tab can claim the end chime.

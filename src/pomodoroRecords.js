@@ -2,6 +2,7 @@ import {isUncategorized,isWorkRole,workCategory} from './categories.js'
 import {calendarClock} from './historyCalendar.js'
 import {POMODORO_PHASES} from './pomodoro.js'
 import {addTimedRecords,POMODORO_RECORD_PREFIX} from './timedRecords.js'
+import {absoluteInterval,DAY_MINUTES} from './recordIntervals.js'
 
 export const POMODORO_FOCUS_TITLE_PREFIX='番茄专注'
 
@@ -10,8 +11,27 @@ export function addPomodoroRecords(records,categories,focus,goal,categoryId){
  const earliest=focus.finishedAt-POMODORO_PHASES.focus.minutes*60_000
  const startedAt=Number.isFinite(focus.startedAt)?Math.max(earliest,focus.startedAt):earliest
  const title=goal?`${POMODORO_FOCUS_TITLE_PREFIX}：${goal}`:'番茄计时'
- return addTimedRecords(records,{id:POMODORO_RECORD_PREFIX+focus.id,title,
+ const id=POMODORO_RECORD_PREFIX+focus.id
+ if(Number.isFinite(focus.extensionFrom))return extendPomodoroRecord(records,{
+  id,title,category,startedAt:focus.extensionFrom,finishedAt:focus.confirmedAt,
+ })
+ return addTimedRecords(records,{id,title,
   category,startedAt,finishedAt:focus.confirmedAt??focus.finishedAt})
+}
+
+function extendPomodoroRecord(records,session){
+ const result=addTimedRecords(records,{...session,id:session.id+':extension'})
+ if(result.records===records)return result
+ const firstAdded=result.records[records.length]
+ const extra=absoluteInterval(firstAdded)
+ const base=records.find(record=>record.id?.startsWith(session.id+':')&&record.title===firstAdded.title&&
+  record.category===firstAdded.category&&absoluteInterval(record).end===extra.start)
+ if(!base)return result
+ const original=absoluteInterval(base)
+ if(extra.end-original.start>=DAY_MINUTES)return result
+ const merged={...base,end:firstAdded.end}
+ if(typeof base.coreMinutes==='number')merged.coreMinutes+=firstAdded.coreMinutes??0
+ return {...result,records:result.records.filter(record=>record!==firstAdded).map(record=>record===base?merged:record)}
 }
 
 // Group the selected day's chronological segments without changing recorded time.
