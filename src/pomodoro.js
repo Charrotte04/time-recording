@@ -9,6 +9,13 @@ export const POMODORO_PHASES={
 export const POMODORO_CONFIRM_MS=5*60_000
 export const POMODORO_EXTENSION_MS=15*60_000
 export const POMODORO_GOAL_LIMIT=120
+export const POMODORO_GOAL_OUTCOMES={
+ diverged:{label:'😅 做别的去了',allowsNote:true},
+ progressed:{label:'🌱 有进展，继续加油'},
+ completed:{label:'🎉 完成目标！'},
+ completedMore:{label:'✨ 完成目标！并且…',allowsNote:true},
+}
+export const POMODORO_GOAL_NOTE_LIMIT=160
 export const POMODORO_STATE_LEVELS=10
 const FOCUS_ROUNDS_FOR_LONG_BREAK=4
 const FOCUS_STREAK_GAP_MS=10*60_000
@@ -72,7 +79,14 @@ function finishExtension(timer,now){
   earnedLongBreak:longBreak,streakAnchorAt:now,lastFinished:'extensionEnded'}
 }
 
-function confirmFocus(timer,now){
+function cleanGoalOutcome(value){
+ if(!value||!Object.hasOwn(POMODORO_GOAL_OUTCOMES,value.status))return undefined
+ const note=POMODORO_GOAL_OUTCOMES[value.status].allowsNote&&typeof value.note==='string'
+  ?value.note.trim().slice(0,POMODORO_GOAL_NOTE_LIMIT):''
+ return note?{status:value.status,note}:{status:value.status}
+}
+
+function confirmFocus(timer,now,result){
  const credit=timer.extension ? 0.5 : 1
  const completed=timer.completed+credit
  const focusStreak=timer.focusStreak+credit
@@ -80,11 +94,17 @@ function confirmFocus(timer,now){
  const phase=longBreak?'longBreak':'shortBreak'
  const confirmed=endFocusAttempt(timer,{...freshPhase(timer,phase),completed,focusStreak,earnedLongBreak:longBreak,
   completedFocusId:timer.pendingFocus.id,completedFocusAt:now,streakAnchorAt:now,goal:'',categoryId:'',lastFinished:'focus'},'confirmed',now)
- return timer.extension?{...confirmed,lastFocusAttempt:{...confirmed.lastFocusAttempt,units:1.5}}:confirmed
+ const goalOutcome=timer.goal&&(cleanGoalOutcome(result)??(timer.extension&&timer.lastFocusAttempt?.goalOutcome))
+ const lastFocusAttempt={
+  ...confirmed.lastFocusAttempt,
+  ...(goalOutcome?{goalOutcome}:{}),
+  ...(timer.extension?{units:1.5}:{}),
+ }
+ return {...confirmed,lastFocusAttempt}
 }
 
-function extendFocus(timer,now){
- const confirmed=confirmFocus(timer,now)
+function extendFocus(timer,now,goalOutcome){
+ const confirmed=confirmFocus(timer,now,goalOutcome)
  return {...confirmed,phase:'focus',deadline:now+POMODORO_EXTENSION_MS,remainingMs:POMODORO_EXTENSION_MS,
   focusId:timer.pendingFocus.id,extension:{startedAt:timer.pendingFocus.startedAt??timer.pendingFocus.finishedAt-duration('focus'),confirmedAt:now},
   focusStateBefore:timer.focusStateBefore,goal:timer.goal,categoryId:timer.categoryId,earnedLongBreak:false,lastFinished:null}
@@ -186,10 +206,19 @@ export function updatePomodoro(timer,action,now){
  const current=expireFocusStreak(settled,now)
  if(action.type==='saveConfirmedFocusState'){
   const attempt=current.lastFocusAttempt
-  if(attempt?.status!=='confirmed'||attempt.id!==action.focusId||!validFocusState(action.focusState))return current
-  if(attempt.focusState?.energy===action.focusState.energy&&attempt.focusState?.mood===action.focusState.mood)return current
-  const focusStateUpdatedAt=Math.max(now,(attempt.focusStateUpdatedAt??0)+1)
-  return {...current,lastFocusAttempt:{...attempt,focusState:action.focusState,focusStateUpdatedAt}}
+  if(attempt?.status!=='confirmed'||attempt.id!==action.focusId)return current
+  const focusState=action.focusState
+  const ratingChanged=validFocusState(focusState)&&
+   (attempt.focusState?.energy!==focusState.energy||attempt.focusState?.mood!==focusState.mood)
+  const goalOutcome=current.previousGoal?cleanGoalOutcome(action.goalOutcome):undefined
+  const outcomeChanged=goalOutcome&&
+   (goalOutcome.status!==attempt.goalOutcome?.status||goalOutcome.note!==attempt.goalOutcome?.note)
+  if(!ratingChanged&&!outcomeChanged)return current
+  return {...current,lastFocusAttempt:{
+   ...attempt,
+   ...(ratingChanged?{focusState,focusStateUpdatedAt:Math.max(now,(attempt.focusStateUpdatedAt??0)+1)}:{}),
+   ...(outcomeChanged?{goalOutcome,goalOutcomeUpdatedAt:Math.max(now,(attempt.goalOutcomeUpdatedAt??0)+1)}:{}),
+  }}
  }
  if(action.type==='setFocusState'){
   const {metric,level}=action
@@ -199,8 +228,8 @@ export function updatePomodoro(timer,action,now){
  }
  if(current.pendingFocus){
   if(action.type==='abandon')return abandonedFocus(current,now,action.focusState)
-  if(action.type==='extend'&&!current.extension)return extendFocus(current,now)
-  return action.type==='confirm'?confirmFocus(current,now):current
+  if(action.type==='extend'&&!current.extension)return extendFocus(current,now,action.goalOutcome)
+  return action.type==='confirm'?confirmFocus(current,now,action.goalOutcome):current
  }
  if(settled!==timer)return current
  switch(action.type){
@@ -255,6 +284,11 @@ const validAttempt=detail=>validFocusClock(detail)&&Object.hasOwn(attemptStatusR
  (detail.start===undefined||validFocusClock(detail.start))&&(detail.focusState===undefined||validFocusState(detail.focusState))&&
  (detail.focusStateBefore===undefined||validFocusState(detail.focusStateBefore))&&
  (detail.units===undefined||detail.status==='confirmed'&&detail.units===1.5)&&
+ (detail.goalCompleted===undefined||detail.status==='confirmed'&&typeof detail.goalCompleted==='boolean')&&
+ (detail.goalOutcome===undefined||detail.status==='confirmed'&&Boolean(cleanGoalOutcome(detail.goalOutcome))&&
+  (detail.goalOutcome.note===undefined||POMODORO_GOAL_OUTCOMES[detail.goalOutcome.status].allowsNote&&
+   typeof detail.goalOutcome.note==='string'&&detail.goalOutcome.note.length<=POMODORO_GOAL_NOTE_LIMIT))&&
+ (detail.goalOutcomeUpdatedAt===undefined||Boolean(detail.goalOutcome)&&Number.isSafeInteger(detail.goalOutcomeUpdatedAt)&&detail.goalOutcomeUpdatedAt>0)&&
  (detail.focusStateUpdatedAt===undefined||Number.isSafeInteger(detail.focusStateUpdatedAt)&&detail.focusStateUpdatedAt>0)
 
 export function validatePomodoroHistory(history){
@@ -294,6 +328,10 @@ export function mergePomodoroHistory(left,right){
     if((other.focusStateUpdatedAt??0)>(preferred.focusStateUpdatedAt??0)){
      merged.focusState=other.focusState
      merged.focusStateUpdatedAt=other.focusStateUpdatedAt
+    }
+    if((other.goalOutcomeUpdatedAt??0)>(preferred.goalOutcomeUpdatedAt??0)){
+     merged.goalOutcome=other.goalOutcome
+     merged.goalOutcomeUpdatedAt=other.goalOutcomeUpdatedAt
     }
     attempts.set(id,merged)
    }

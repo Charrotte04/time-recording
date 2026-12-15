@@ -485,6 +485,16 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .pomodoro-state-value strong{color:#e8ecf5;font-variant-numeric:tabular-nums}
 .pomodoro-completion{margin:10px 0 0;text-align:center;color:#c4b5fd;font-size:13px}
 .pomodoro-confirm-note{margin:0 0 12px;color:#a9b6cc;font-size:13px;line-height:1.5}
+.pomodoro-goal-outcome{min-inline-size:0;border:0;padding:0;margin:0 0 16px;color:#c4cde0;font-size:13px}
+.pomodoro-goal-outcome legend{margin-bottom:8px;padding:0;color:#e8ecf5;font-weight:700}
+.pomodoro-goal-outcome-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pomodoro-goal-outcome-options label{display:flex;align-items:center;gap:7px;min-height:38px;padding:5px 9px;border:1px solid #34435d;border-radius:8px;line-height:1.35;cursor:pointer}
+.pomodoro-goal-outcome-options label:has(:checked){color:#e8ecf5;background:#a78bfa20;border-color:#a78bfa}
+.pomodoro-goal-outcome-options label:focus-within{outline:2px solid #a78bfa;outline-offset:1px}
+.pomodoro-goal-outcome-options input{width:15px;height:15px;flex:none;margin:0;accent-color:#a78bfa}
+.pomodoro-goal-outcome-note{display:grid;gap:6px;margin-top:8px}
+@media(max-width:400px){.pomodoro-goal-outcome-options{grid-template-columns:minmax(0,1fr)}}
+.pomodoro-history-goal{flex-basis:100%;color:#a9b6cc;font-size:12px;font-weight:500;overflow-wrap:anywhere}
 .pomodoro-dialog .actions{justify-content:center;flex-wrap:wrap}
 .pomodoro-dialog .actions>.primary{min-width:80px}
 .pomodoro-focus-entry{display:inline-flex;align-items:center;justify-content:center;gap:7px}
