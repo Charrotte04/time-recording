@@ -1,5 +1,7 @@
+import {estimatePomodoroBudget} from './pomodoroBudget.js'
+import {emptyBudget} from './activityPlanning.js'
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react'
-import {BookOpen,BriefcaseBusiness,Check,ClipboardList,createLucideIcon,Maximize,Minimize,RotateCcw,X} from 'lucide-react'
+import {BookOpen,BriefcaseBusiness,Check,ChevronDown,ClipboardList,createLucideIcon,Maximize,Minimize,RotateCcw,X} from 'lucide-react'
 import {hasFocusState,readPomodoroHistory,summarizePomodoroHistory,listPomodoroAttempts,POMODORO_CONFIRM_MS,POMODORO_GOAL_LIMIT,POMODORO_STATE_LEVELS,POMODORO_HISTORY_PREFIX,POMODORO_PHASES,pomodoroRemaining,pomodoroRoundCount,pomodoroStreakExpiresAt,toggleFocusState} from './pomodoro.js'
 import {duePomodoroCue,POMODORO_SOUND_GRACE_MS,POMODORO_WARNING_BEATS_MS} from './pomodoroAudio.js'
 import {createPomodoroStore,POMODORO_HISTORY_EVENT} from './pomodoroStore.js'
@@ -135,12 +137,13 @@ function FocusStateSummary({value,label,compact=false}){
  </span>
 }
 
-export function PomodoroMetric({date,today,history}){
+export function PomodoroMetric({date,today,history,budget=emptyBudget}){
  const dialog=useRef(null)
  const backdropDismiss=useBackdropDismiss()
  const [open,setOpen]=useState(false)
  const {timer}=useSyncExternalStore(pomodoroStore.subscribe,pomodoroStore.getSnapshot)
  const count=history?.byDate[date]??0
+ const available=estimatePomodoroBudget(budget).available
  const attempts=open?listPomodoroAttempts(history?.archive,date,timer.pendingFocus):[]
  const withoutTime=Math.max(0,count-attempts.reduce((sum,attempt)=>sum+(attempt.status==='confirmed'?(attempt.units??1):0),0))
 
@@ -148,7 +151,10 @@ export function PomodoroMetric({date,today,history}){
   <button type="button" className="metric pomodoro-metric" aria-haspopup="dialog"
    onClick={()=>{dialog.current.showModal();setOpen(true)}}>
    <span><Tomato size={17} aria-hidden="true"/>{date===today?'今日番茄':'当日番茄'}</span>
-   <strong aria-live="polite">{!history?'—':<><span className="pomodoro-metric-count">{count}</span> 个</>}</strong>
+   <div className="pomodoro-metric-today" aria-live="polite">
+    <strong>{!history?'—':<><span className="pomodoro-metric-count">{count}</span> 个</>}</strong>
+    <small className="pomodoro-metric-budget" aria-label={budget.hours.length>0?`计划容量 ${available} 个番茄`:undefined}>/ {budget.hours.length>0?available:'待估计'}</small>
+   </div>
    <small>{history?<>总共累计 <b className="pomodoro-metric-count">{history.total}</b> 个</>:'累计暂不可用'}</small>
   </button>
   <dialog ref={dialog} {...backdropDismiss} className="modal pomodoro-dialog pomodoro-history-dialog" aria-labelledby="pomodoro-history-title"
@@ -208,12 +214,67 @@ function GoalOutcomePicker({value,onChange,disabled=false}){
  </fieldset>
 }
 
-export default function PomodoroTimer({available,categories,recordFocus}){
+function TodoGoalPicker({plannedTodos,quickTodos,onChoose}){
+ const [open,setOpen]=useState(false)
+ const picker=useRef(null)
+ const trigger=useRef(null)
+ const groups=[
+  {label:'计划活动',items:plannedTodos.map(item=>({id:item.id,text:item.title}))},
+  {label:'快捷待办',items:quickTodos},
+ ].filter(group=>group.items.length)
+
+ useEffect(()=>{
+  if(!open)return
+  picker.current.querySelector('[role="menuitem"]')?.focus()
+  const dismiss=event=>{if(!picker.current?.contains(event.target))setOpen(false)}
+  document.addEventListener('pointerdown',dismiss)
+  return ()=>document.removeEventListener('pointerdown',dismiss)
+ },[open])
+
+ const keyDown=event=>{
+  if(!open)return
+  if(event.key==='Escape'){
+   event.preventDefault()
+   event.stopPropagation()
+   setOpen(false)
+   trigger.current.focus()
+   return
+  }
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return
+  event.preventDefault()
+  const items=Array.from(picker.current.querySelectorAll('[role="menuitem"]'))
+  const index=items.indexOf(document.activeElement)
+  const next=event.key==='Home'?0:event.key==='End'?items.length-1:
+   (index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length
+  items[next]?.focus()
+ }
+
+ return <div ref={picker} onKeyDown={keyDown}
+  onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setOpen(false)}}>
+  <button ref={trigger} type="button" className="pomodoro-goal-picker" aria-label="从今日待办选择"
+   title="从今日待办选择" aria-haspopup="menu" aria-expanded={open}
+   aria-controls={open?'pomodoro-focus-todo':undefined}
+   onKeyDown={event=>{if(!open&&event.key==='ArrowDown'){event.preventDefault();setOpen(true)}}}
+   onClick={()=>setOpen(value=>!value)}>
+   <ChevronDown size={15} aria-hidden="true"/>
+  </button>
+  {open&&<div id="pomodoro-focus-todo" className="pomodoro-goal-options" role="menu" aria-label="今日待办">
+   {groups.map(group=><div key={group.label} className="pomodoro-goal-option-group" role="group" aria-label={group.label}>
+    <div className="pomodoro-goal-option-label" aria-hidden="true">{group.label}</div>
+    {group.items.map(item=><button type="button" role="menuitem" tabIndex={-1} key={item.id}
+     onClick={()=>{setOpen(false);onChoose(item.text)}}>{item.text}</button>)}
+   </div>)}
+  </div>}
+ </div>
+}
+
+export default function PomodoroTimer({available,categories,recordFocus,plannedTodos=[],quickTodos=[]}){
  const backdropDismiss=useBackdropDismiss()
  const {timer,run,revision}=useSyncExternalStore(pomodoroStore.subscribe,pomodoroStore.getSnapshot)
  const [now,setNow]=useState(()=>Date.now())
  const [audioContext,setAudioContext]=useState(null)
  const [goalDraft,setGoalDraft]=useState(null)
+ const goalInput=useRef(null)
  const [goalOutcomeDraft,setGoalOutcomeDraft]=useState(null)
  const [startState,setStartState]=useState(null)
  const [abandonState,setAbandonState]=useState(null)
@@ -503,8 +564,15 @@ export default function PomodoroTimer({available,categories,recordFocus}){
    }}>
     <label htmlFor="pomodoro-focus-goal">本轮专注目标</label>
     <div className="pomodoro-goal-controls">
-     <input id="pomodoro-focus-goal" value={goal} maxLength={POMODORO_GOAL_LIMIT}
-      placeholder="例如：写完报告提纲" onChange={event=>setGoalDraft({...draft,revision,text:event.target.value})}/>
+     <div className="pomodoro-goal-input">
+      <input ref={goalInput} id="pomodoro-focus-goal" value={goal} maxLength={POMODORO_GOAL_LIMIT}
+       placeholder="例如：写完报告提纲" onChange={event=>setGoalDraft({...draft,revision,text:event.target.value})}/>
+      {!running&&(plannedTodos.length>0||quickTodos.length>0)&&<TodoGoalPicker plannedTodos={plannedTodos}
+       quickTodos={quickTodos} onChoose={text=>{
+        setGoalDraft({...draft,revision,text:text.slice(0,POMODORO_GOAL_LIMIT)})
+        goalInput.current?.focus()
+       }}/>}
+     </div>
      <span className="pomodoro-goal-action" title="沿用上一轮">
       <button type="button" className="secondary" aria-label="沿用上一轮" disabled={!timer.previousGoal&&!hasPreviousCategory} onClick={()=>{
        setGoalDraft(null)
@@ -520,10 +588,13 @@ export default function PomodoroTimer({available,categories,recordFocus}){
     {!running&&<>
      <label htmlFor="pomodoro-focus-category">记录分类</label>
      <div className="pomodoro-category-controls">
-      <select id="pomodoro-focus-category" value={categoryId} onChange={event=>chooseCategory(event.target.value)}>
-       <option value="">未分类</option>
-       {categories.filter(item=>!isUncategorized(item)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
+      <div className="pomodoro-category-select">
+       <select id="pomodoro-focus-category" value={categoryId} onChange={event=>chooseCategory(event.target.value)}>
+        <option value="">未分类</option>
+        {categories.filter(item=>!isUncategorized(item)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+       </select>
+       <span className="pomodoro-category-chevron" aria-hidden="true"><ChevronDown size={15}/></span>
+      </div>
       <div className="record-presets pomodoro-category-presets" role="group" aria-label="快捷选择分类">
        {categoryPresets.map(([category,Icon])=>category&&<button key={category.id} type="button" className="secondary"
         aria-label={category.name} title={category.name} aria-pressed={categoryId===category.id}

@@ -1,6 +1,10 @@
 import {useState} from 'react'
+import {PlannedTodos,summarizeDailyTodos} from './ActivityPlanner.jsx'
+import {plannedTodoRows} from './activityOutline.js'
 import {Check,Plus,Trash2,Pencil,ListTodo} from 'lucide-react'
-export default function TodoList({date,items,onChange,viewFirst=false}){
+export default function TodoList({items,onChange,viewFirst=false,activityPlan}){
+ const planned=plannedTodoRows(activityPlan?.activities??[]).map(row=>row.activity)
+ const {done,total}=summarizeDailyTodos(items,planned)
  const [editingList,setEditingList]=useState(false)
  const canEdit=!viewFirst||editingList
  const [editing,setEditing]=useState(null)
@@ -11,7 +15,7 @@ export default function TodoList({date,items,onChange,viewFirst=false}){
  return <section className={`card todo-card${viewFirst?(editingList?' is-editing':' is-viewing'):''}`}>
   <div className="card-title">
    <h2><ListTodo className="todo-heading-icon" size={17} aria-hidden="true"/>当日待办</h2>
-   <span>{items.filter(x=>x.done).length} / {items.length} 已完成</span>
+   <span>{done} / {total} 已完成</span>
    {viewFirst&&<button type="button" className="icon-btn todo-mode-button"
     aria-label={editingList?'结束编辑待办':'编辑待办清单'}
     title={editingList?'结束编辑':'编辑待办清单'}
@@ -19,16 +23,10 @@ export default function TodoList({date,items,onChange,viewFirst=false}){
     {editingList?<Check size={16}/>:<Pencil size={15}/>}
    </button>}
   </div>
-  {canEdit&&<>
-   <p className="import-help">{date} · 最多 5 条，完成后打勾</p>
-   <form className="todo-form" onSubmit={add}>
-    <input aria-label="新增待办内容" maxLength={160}
-     placeholder={items.length>=5?'已满 5 条，删除后可添加':'写下一件要完成的事'}
-     value={text} onChange={e=>setText(e.target.value)} disabled={items.length>=5}/>
-    <button aria-label="添加待办" className="primary" type="submit" disabled={items.length>=5||!text.trim()}><Plus size={16}/></button>
-   </form>
-  </>}
-  {error&&<p className="form-error" role="alert">{error}</p>}
+  {planned.length>0&&<PlannedTodos activityPlan={activityPlan}/>}
+  {(items.length>0||canEdit)&&<section className="todo-quick" aria-label="快捷待办">
+   {planned.length>0&&<h3>快捷待办</h3>}
+   {error&&<p className="form-error" role="alert">{error}</p>}
   {items.length?<ul className="todo-list">
    {items.map(item=><li key={item.id}>
     <div className="todo-item-content">
@@ -47,6 +45,14 @@ export default function TodoList({date,items,onChange,viewFirst=false}){
       onClick={()=>{if(save(items.filter(x=>x.id!==item.id))&&editing?.id===item.id)setEditing(null)}}><Trash2 size={14}/></button>
     </div>}
    </li>)}
-  </ul>:<p className="todo-empty">{canEdit?'留一点空间，专注今天最重要的事。':'暂无待办'}</p>}
+   </ul>:null}
+   {canEdit&&<form className="todo-form todo-quick-form" onSubmit={add}>
+    <input aria-label="新增待办内容" maxLength={160}
+     placeholder={items.length>=5?'快捷待办已满 5 条':'添加一条待办'}
+     value={text} onChange={e=>setText(e.target.value)} disabled={items.length>=5}/>
+    <button aria-label="添加待办" className="icon-btn" type="submit" disabled={items.length>=5||!text.trim()}><Plus size={16}/></button>
+   </form>}
+  </section>}
+  {!planned.length&&!items.length&&!canEdit&&<p className="todo-empty">暂无待办</p>}
  </section>
 }

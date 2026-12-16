@@ -37,10 +37,12 @@ export function journalEntities(s) {
   return out
 }
 
-function mergeEntities(journal,hasHistory){
+function mergeEntities(journal,hasHistory,hasPlanning){
   const entities=journalEntities(journal)
-  if(hasHistory&&journal.preferences){
-    const {pomodoroHistory:_history,...settings}=journal.preferences
+  if((hasHistory||hasPlanning)&&journal.preferences){
+    const {pomodoroHistory,activityPlanning,...settings}=journal.preferences
+    if(!hasHistory&&pomodoroHistory!==undefined)settings.pomodoroHistory=pomodoroHistory
+    if(hasPlanning&&activityPlanning!==undefined)entities.set('activityPlanning',activityPlanning)
     if(Object.keys(settings).length===1&&settings.subtitle===DEFAULT_SUBTITLE)entities.delete('preferences')
     else entities.set('preferences',settings)
   }
@@ -51,7 +53,9 @@ export function mergeJournal(base,local,remote,choices={}) {
   const before=base?.preferences?.pomodoroHistory,localHistory=local.preferences?.pomodoroHistory,
     remoteHistory=remote.preferences?.pomodoroHistory
   const hasHistory=Boolean(before||localHistory||remoteHistory)
-  const b=base?mergeEntities(base,hasHistory):new Map(),l=mergeEntities(local,hasHistory),r=mergeEntities(remote,hasHistory)
+  const hasPlanning=Boolean(base?.preferences?.activityPlanning||local.preferences?.activityPlanning||remote.preferences?.activityPlanning)
+  const b=base?mergeEntities(base,hasHistory,hasPlanning):new Map(),
+    l=mergeEntities(local,hasHistory,hasPlanning),r=mergeEntities(remote,hasHistory,hasPlanning)
   const history=base&&same(localHistory,before)?remoteHistory:
     base&&same(remoteHistory,before)?localHistory:mergePomodoroHistory(localHistory,remoteHistory)
   const result=new Map(),conflicts=[]
@@ -72,7 +76,9 @@ export function mergeJournal(base,local,remote,choices={}) {
   const journal={records:[],deliverables:[],goals:{},todos:{}}
   for(const [id,item] of result) {
     const slash=id.indexOf('/')
-    if(slash<0)journal[id]=clone(item)
+    if(id==='activityPlanning')journal.preferences={subtitle:DEFAULT_SUBTITLE,...journal.preferences,activityPlanning:clone(item)}
+    else if(id==='preferences')journal.preferences={...journal.preferences,...clone(item)}
+    else if(slash<0)journal[id]=clone(item)
     else {const field=id.slice(0,slash),key=id.slice(slash+1);if(Array.isArray(journal[field]))journal[field].push(clone(item));else journal[field][key]=clone(item)}
   }
   if(history)journal.preferences={subtitle:DEFAULT_SUBTITLE,...journal.preferences,pomodoroHistory:history}

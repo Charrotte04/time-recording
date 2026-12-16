@@ -1,7 +1,8 @@
 import HistoryCalendar from './HistoryCalendar.jsx'
-import LogTasks from './LogTasks.jsx'
-import {planOverlapsRecord,tasksForLog,assignPlanTask,validateLogTasks} from './plans.js'
-import PlanLog from './PlanLog.jsx'
+import {validateLogTasks} from './plans.js'
+import DailyActivityPlanning,{useDailyActivities} from './ActivityPlanner.jsx'
+import {activitiesForDate} from './activityPlanning.js'
+import {outlineRows} from './activityOutline.js'
 import Checkins from './Checkins.jsx'
 import RoutineTrend from './RoutineTrend.jsx'
 import CategoryTrend from './CategoryTrend.jsx'
@@ -21,6 +22,7 @@ import {useCloudSync} from './useCloudSync.js'
 import DeliverableEditor from './DeliverableEditor.jsx'
 import ProjectStats from './ProjectStats.jsx'
 import DailyGoal from './DailyGoal.jsx'
+import YesterdayReview from './YesterdayReview.jsx'
 import RecordCalendar from './RecordCalendar.jsx'
 import PomodoroTimer, {PomodoroMetric,usePomodoroHistory} from './PomodoroTimer.jsx'
 import {mergePomodoroHistory,pomodoroHistoryStorageEntries} from './pomodoro.js'
@@ -150,6 +152,11 @@ function App(){
   const pomodoroHistory=usePomodoroHistory()
   const savePreferences=subtitle=>{const next=validatePreferences({...preferences,subtitle:subtitle.trim()||DEFAULT_SUBTITLE});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
   const saveCalendarEvents=calendarEvents=>{const next=validatePreferences({...preferences,calendarEvents});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
+  const saveActivityPlanning=activityPlanning=>{
+    const next=validatePreferences({...preferences,activityPlanning})
+    localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next))
+    setPreferences(next)
+  }
   const savePlans=plans=>{const next=validatePreferences({...preferences,plans});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
   const saveCheckins=checkins=>{const next=validatePreferences({...preferences,checkins});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
   const saveRoutineSettings=routine=>{const next=validatePreferences({...preferences,routine});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
@@ -174,7 +181,6 @@ function App(){
   const saveRewards=next=>{localStorage.setItem(REWARD_KEY,JSON.stringify(next));setRewards(next)}
   const [restoreSettings,setRestoreSettings]=useState(false)
   const [tab,setTab]=useState('today')
-  const [calendarPlanRequest,setCalendarPlanRequest]=useState(null)
   const [historyView,setHistoryView]=useState('month')
   const [deliveryProjectId,setDeliveryProjectId]=useState(null)
   const openDeliverables=projectId=>{
@@ -205,7 +211,7 @@ function App(){
   const deliveryProjects=projects.filter(p=>p.id!==UNASSIGNED_PROJECT&&(!deliveryProjectId||p.id===deliveryProjectId)&&
     (!p.archived||p.id===deliveryProjectId||deliverables.some(item=>item.projectId===p.id)))
   const journalPreferences=useMemo(()=>pomodoroHistory?.archive?{...preferences,pomodoroHistory:pomodoroHistory.archive}:preferences,[preferences,pomodoroHistory])
-  const cloudSnapshot=useMemo(()=>({records,categories,projects,deliverables,goals,todos,rewards,...(journalPreferences.subtitle!==DEFAULT_SUBTITLE||journalPreferences.routine||journalPreferences.checkins||journalPreferences.plans||journalPreferences.calendarEvents||journalPreferences.durationCategoryIds?.length||journalPreferences.mergedPomodoroDates?.length||journalPreferences.pomodoroHistory?{preferences:journalPreferences}:{})}),[records,categories,projects,deliverables,goals,todos,rewards,journalPreferences])
+  const cloudSnapshot=useMemo(()=>({records,categories,projects,deliverables,goals,todos,rewards,...(journalPreferences.subtitle!==DEFAULT_SUBTITLE||journalPreferences.routine||journalPreferences.checkins||journalPreferences.plans||journalPreferences.activityPlanning||journalPreferences.calendarEvents||journalPreferences.durationCategoryIds?.length||journalPreferences.mergedPomodoroDates?.length||journalPreferences.pomodoroHistory?{preferences:journalPreferences}:{})}),[records,categories,projects,deliverables,goals,todos,rewards,journalPreferences])
   const cloudSync=useCloudSync(cloudSnapshot,next=>{
     const {pomodoroHistory:archive,...nextPreferences}=next.preferences||{subtitle:DEFAULT_SUBTITLE}
     const entries=[[KEY,next.records],[CATEGORY_KEY,next.categories],[PROJECT_KEY,next.projects],[DELIVERABLE_KEY,next.deliverables],[GOAL_KEY,next.goals],[TODO_KEY,next.todos],[REWARD_KEY,next.rewards],[PREFERENCES_KEY,nextPreferences]]
@@ -222,6 +228,10 @@ function App(){
   const [showRewardRules,setShowRewardRules]=useState(false)
   const [managementOpen,setManagementOpen]=useState(false)
   const [date,setDate]=useState(localDate())
+  const activityPlan=useDailyActivities(date,preferences.activityPlanning,saveActivityPlanning)
+  const yesterday=shiftDate(today,-1)
+  const todayPlannedActivities=outlineRows(activitiesForDate(preferences.activityPlanning,today))
+    .filter(row=>!row.hasChildren&&!row.activity.retainedMerge).map(row=>row.activity)
   useEffect(()=>{
     let previousDay=localDate()
     const refreshDay=()=>{
@@ -243,12 +253,7 @@ function App(){
   },[])
 
   const [showForm,setShowForm]=useState(false)
-  const [inlineRecord,setInlineRecord]=useState(false)
-  const [inlineAnchor,setInlineAnchor]=useState(null)
   const [form,setForm]=useState(initialForm())
-  const [recordBaseline,setRecordBaseline]=useState('')
-  const beginRecord=next=>{setRecordBaseline(JSON.stringify(next));setForm(next)}
-  const dismissRecord=()=>{if(JSON.stringify(form)===recordBaseline||window.confirm('关闭记录编辑？尚未保存的修改将放弃。'))setShowForm(false)}
   const [editing,setEditing]=useState(null)
   const formProjectId=projects.find(p=>p.name===form.project)?.id
   const formDeliverables=deliverables.filter(item=>item.projectId===formProjectId)
@@ -277,6 +282,9 @@ function App(){
     if(!canRestore)return
     const settings=restoreSettings?importData.settings:null
     const {pomodoroHistory:backupHistory,...backupPreferences}=settings?.preferences||{}
+    if(backupPreferences.activityPlanning===undefined&&preferences.activityPlanning!==undefined){
+      backupPreferences.activityPlanning=preferences.activityPlanning
+    }
     let mergedWork
     try{
       mergedWork=mergeDeliverables(settings?.projects||projects,projects,deliverables,importData.settings?.projects||[],importData.deliverables,restoreSettings)
@@ -364,8 +372,8 @@ function App(){
     {name:auxCategory.name,value:chartDay.reduce((sum,r)=>sum+r.segmentAuxiliary,0),color:auxCategory.color},
   ].filter(x=>x.value)
 
-  const openNew=(prefill=null,inline=false)=>{setInlineRecord(inline);setInlineAnchor({id:'new-log',start:prefill?.start||'09:00'});setEditing(null);setError('');beginRecord({...initialForm(date),id:crypto.randomUUID(),category:categories.find(c=>c.kind==='core')?.name||categories[0].name,project:UNASSIGNED_PROJECT,...prefill});setShowForm(true)}
-  const edit=(r,inline=false)=>{setInlineRecord(inline);setInlineAnchor({id:r.id,start:timeLabel(r.segmentStart??(r.date<date?0:Number(r.start.slice(0,2))*60+Number(r.start.slice(3))))});setEditing(r.id);setError('');const {segmentCore,segmentAuxiliary,segmentStart,segmentEnd,segmentMinutes,continuesFromYesterday,continuesTomorrow,...original}=r;beginRecord({...original,coreMinutes:isResearch(original.category)?researchAllocation(original,categoryInfo(original.category)?.kind).core:''});setShowForm(true)}
+  const openNew=(prefill=null)=>{setEditing(null);setError('');setForm({...initialForm(date),id:crypto.randomUUID(),category:categories.find(c=>c.kind==='core')?.name||categories[0].name,project:UNASSIGNED_PROJECT,...prefill});setShowForm(true)}
+  const edit=r=>{setEditing(r.id);setError('');const {segmentCore,segmentAuxiliary,segmentStart,segmentEnd,segmentMinutes,continuesFromYesterday,continuesTomorrow,...original}=r;setForm({...original,coreMinutes:isResearch(original.category)?researchAllocation(original,categoryInfo(original.category)?.kind).core:''});setShowForm(true)}
   const recordCoreMinutes=form.coreMinutes==='all'?duration(form):form.coreMinutes
   const save=e=>{
     e.preventDefault()
@@ -373,7 +381,7 @@ function App(){
     if(!title)return setError('请输入活动名称。')
     if(form.start===form.end)return setError('开始和结束时间不能相同。')
     if(categoryInfo(form.category)?.kind==='core'&&(recordCoreMinutes===''||!Number.isInteger(Number(recordCoreMinutes))||Number(recordCoreMinutes)<0||Number(recordCoreMinutes)>duration(form)))return setError(`请填写「${coreCategory.name}」的分钟数，必须是 0 到总时长之间的整数。`)
-    const {planTaskChanges,suggestedTitle:_suggestedTitle,...recordForm}=form
+    const {suggestedTitle:_suggestedTitle,...recordForm}=form
     const item={...recordForm,title,id:editing||form.id||crypto.randomUUID()}
     try{if(item.logTasks)item.logTasks=validateLogTasks(item.logTasks)}catch(e){return setError(e.message)}
     if(isResearch(item.category))item.coreMinutes=categoryInfo(item.category)?.kind==='core'?Number(recordCoreMinutes):0;else delete item.coreMinutes
@@ -381,7 +389,6 @@ function App(){
     const candidate=absoluteInterval(item)
     const conflict=records.find(r=>r.id!==editing&&r.date&&r.start&&r.end&&candidate.start<absoluteInterval(r).end&&candidate.end>absoluteInterval(r).start)
     if(conflict)return setError(`与「${conflict.title}」（${conflict.date} ${conflict.start}–${conflict.end}）时间重叠，请调整后保存。`)
-    if(planTaskChanges?.length){let next=preferences.plans||[];for(const change of planTaskChanges)next=next.map(p=>p.id===change.planId?assignPlanTask(p,change.taskId,change.status,item.id):p);savePlans(next)}
     setRecords(old=>editing?old.map(r=>r.id===editing?item:r):[...old,item]);setShowForm(false);setError('')
   }
   const saveTimedRecords=addRecords=>{
@@ -498,15 +505,6 @@ function App(){
  {isResearch(form.category)&&formDeliverables.length>0&&<label>交付项（可选）<select value={form.deliverableId||''} onChange={e=>setForm({...form,deliverableId:e.target.value})}>
   <option value="">仅记录到项目</option>{formDeliverables.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
  </select></label>}{categoryInfo(form.category)?.kind==='core'&&<><label>其中{coreCategory.name}（分钟）<input aria-label={`${coreCategory.name}分钟数`} required type="number" min="0" max={duration(form)} step="1" placeholder="例如：45" value={recordCoreMinutes??''} onChange={e=>{setForm({...form,coreMinutes:e.target.value});setError('')}}/></label><div className="duration-preview">总工作 {duration(form)} 分钟 · {coreCategory.name} {recordCoreMinutes===''?'待填写':recordCoreMinutes} 分钟 · {auxCategory.name} {recordCoreMinutes===''?'待计算':Math.max(0,duration(form)-Number(recordCoreMinutes))} 分钟。跨午夜时按每天时长比例分配。</div></>}{categoryInfo(form.category)?.kind==='research'&&<div className="duration-preview">全部 {duration(form)} 分钟计入辅助工作。</div>}<label>备注（可选）<textarea rows="2" value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>{error&&<div className="form-error" role="alert">{error}</div>}</div><div className="actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>取消</button><button className="primary" type="submit">保存记录</button></div></form></div>)
-  const saveLogTasks=(id,tasks)=>{validateLogTasks(tasks);setRecords(old=>old.map(r=>r.id===id?{...r,logTasks:tasks}:r))}
-  const logTaskStatus=(plan,task)=>{const status={pending:'done',done:'cancelled',cancelled:'pending'}[task.status];setForm(old=>({...old,planTaskChanges:[...(old.planTaskChanges||[]).filter(c=>c.planId!==plan.id||c.taskId!==task.id),{planId:plan.id,taskId:task.id,status}]}))}
-  const logPlans=(preferences.plans||[]).filter(p=>planOverlapsRecord(p,form)).map(p=>(form.planTaskChanges||[]).filter(c=>c.planId===p.id).reduce((plan,c)=>assignPlanTask(plan,c.taskId,c.status,form.id),p))
-  const logPlan=logPlans[0]
-  const compactRecordEditor=(<div className="modal fixed-action-modal planlog-compact-log"><form onSubmit={save}><div className="planlog-unified-heading"><input autoFocus aria-label="活动名称" required maxLength={160} placeholder="活动名称" value={form.title} onChange={e=>{setForm({...form,title:e.target.value});setError('')}}/><button type="button" className="icon-btn" aria-label="关闭记录" onClick={dismissRecord}>✕</button></div><div className="modal-scroll-body"><details className="planlog-meta-disclosure"><summary aria-label="展开记录时间与关联设置"><span>{Number(form.date.slice(5,7))}月{Number(form.date.slice(8))}日 · {form.start}–{form.end}</span><span className="planlog-meta-tag">{form.category}</span>{isResearch(form.category)&&form.project&&<span className="planlog-meta-tag">{form.project}</span>}{form.deliverableId&&<span className="planlog-meta-tag">{deliverableById.get(form.deliverableId)?.name}</span>}<Pencil size={13}/></summary><div className="planlog-log-meta-expanded"><label>日期（活动开始的日期）<TemporalInput required type="date" value={form.date} onChange={e=>{setForm({...form,date:e.target.value});setError('')}}/></label>{recordTimeFields}<div className="planlog-duration-row"><div className="duration-preview">自动计算时长：{form.start===form.end?'请设置不同的开始与结束时间':pretty(duration(form))} {form.end<form.start?' · 跨午夜，自动分配到两天':''}</div><label className="midnight-option"><input type="checkbox" checked={form.end==='24:00'} onChange={e=>{setForm({...form,end:e.target.checked?'24:00':'00:00'});setError('')}}/>结束于当日 24:00（次日零点）</label></div><label>分类<select value={form.category} onChange={e=>{const category=e.target.value;setForm({...form,category,coreMinutes:categoryInfo(category)?.kind==='core'?'':0,...(!isResearch(category)?{deliverableId:''}:{})});setError('')}}>{categories.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}</select></label>{isResearch(form.category)&&<label>项目<select value={form.project||UNASSIGNED_PROJECT} onChange={e=>setForm({...form,project:e.target.value,deliverableId:''})}>{projects.filter(p=>!p.archived||p.name===originalProject).map(p=><option key={p.id} value={p.name}>{p.name}{p.archived?'（已归档）':''}</option>)}</select></label>}
- {isResearch(form.category)&&formDeliverables.length>0&&<label>交付项（可选）<select value={form.deliverableId||''} onChange={e=>setForm({...form,deliverableId:e.target.value})}>
-  <option value="">仅记录到项目</option>{formDeliverables.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
- </select></label>}</div></details><p className="duration-preview">实际时长：{pretty(duration(form))}{form.end<form.start?' · 跨午夜':''}</p>{categoryInfo(form.category)?.kind==='core'&&<><label>其中{coreCategory.name}（分钟）<input aria-label={`${coreCategory.name}分钟数`} required type="number" min="0" max={duration(form)} step="1" placeholder="例如：45" value={recordCoreMinutes??''} onChange={e=>{setForm({...form,coreMinutes:e.target.value});setError('')}}/></label><div className="duration-preview">总工作 {duration(form)} 分钟 · {coreCategory.name} {recordCoreMinutes===''?'待填写':recordCoreMinutes} 分钟 · {auxCategory.name} {recordCoreMinutes===''?'待计算':Math.max(0,duration(form)-Number(recordCoreMinutes))} 分钟。跨午夜时按每天时长比例分配。</div></>}{categoryInfo(form.category)?.kind==='research'&&<div className="duration-preview">全部 {duration(form)} 分钟计入辅助工作。</div>}<div className={`planlog-log-content${logPlan?" has-plan":""}`}>{logPlan&&<div className="planlog-log-references">{logPlans.map(logPlan=><section key={logPlan.id} className="planlog-log-reference" aria-label="关联计划参考"><h3>PLAN · {logPlan.title}</h3><div className="planlog-log-reference-grid"><section><h4>待办清单</h4>{logPlan.tasks.length?<ul>{tasksForLog(logPlan,form.id,records).map(task=><li key={task.id} className={task.status==='done'?'planlog-task-done':task.status==='cancelled'?'planlog-task-cancelled':''}><button type="button" className="planlog-task-toggle" aria-label={`计划待办 ${task.text}：${task.status}`} onClick={()=>logTaskStatus(logPlan,task)}>{task.status==='done'?'✓':''}</button> {task.text}</li>)}</ul>:<p>暂无待办</p>}</section><section><h4>计划笔记</h4><p>{logPlan.notes||'暂无笔记'}</p></section></div></section>)}</div>}<div className="planlog-log-work"><LogTasks tasks={form.logTasks} onChange={tasks=>setForm({...form,logTasks:tasks})}/><label className="planlog-log-note"><textarea aria-label="实际记录备注" rows={5} placeholder="记录实际进展、遇到的问题或补充说明" value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label></div></div>{error&&<p className="form-error" role="alert">{error}</p>}</div><div className="actions"><button type="button" className="secondary" onClick={dismissRecord}>取消</button><button type="submit" className="primary">保存</button></div></form></div>)
-
   return <div className="app"><aside className="sidebar"><div className="brand"><span className="brand-icon">◷</span><div><strong>时间账本</strong><small>记录时间，观察生活 · <button type="button" className="guide-link" onClick={()=>setShowGuide(true)}>使用指南</button><span className="sidebar-account account-indicator"><button type="button" className="account-status-link" aria-label={cloudSync.session?"已登录，打开账号同步":"未登录，打开登录或注册"} onClick={()=>setShowAccount(true)}>{cloudSync.session?'（已登录）':'（未登录）'}</button></span></small></div></div><nav>{[['today',Clock3,'今日概览'],['planlog',Columns3,'今日计划'],['history',CalendarDays,'周月计划'],['stats',ChartNoAxesCombined,'统计分析'],['deliverables',ClipboardList,'交付任务'],['rewards',PiggyBank,'心愿奖励']].map(([id,Icon,label])=><button key={id} className={`nav-btn ${tab===id?'active':''}`} onClick={()=>{if(id==='deliverables')openDeliverables(null);else setTab(id)}}><Icon size={18}/>{label}</button>)}<div className="management-settings">
     <button type="button" className="nav-btn management-toggle" aria-expanded={managementOpen} aria-controls="management-links" onClick={()=>setManagementOpen(open=>!open)}>
       <Settings size={18} aria-hidden="true"/>管理设置<ChevronDown size={14} aria-hidden="true"/>
@@ -527,7 +525,8 @@ function App(){
       aria-pressed={mindfulness.file?mindfulnessActive:undefined} disabled={mindfulness.busy} onClick={mindfulness.toggle}>
       🧘{mindfulnessClock&&<span className="mindfulness-elapsed" aria-hidden="true">{mindfulnessClock}</span>}
      </button>}
-     <PomodoroTimer available={tab==='today'||tab==='planlog'} categories={categories} recordFocus={recordFocus}/>
+     <PomodoroTimer available={tab==='today'||tab==='planlog'} categories={categories} recordFocus={recordFocus}
+      plannedTodos={todayPlannedActivities} quickTodos={todos[today]??[]}/>
      {tab==='rewards'&&<button className="secondary" onClick={()=>setShowRewardRules(true)}>查看规则</button>}
      {!(tab==='history'&&historyView==='week')&&<button className="primary" onClick={()=>openNew()}><Plus size={18}/> 添加记录</button>}
     </div>
@@ -584,12 +583,12 @@ function App(){
       <small>占已记录时间 {total?Math.round(research/total*100):0}%</small>
      </div>
     </div>
-    <PomodoroMetric date={date} today={today} history={pomodoroHistory}/>
+    <PomodoroMetric date={date} today={today} history={pomodoroHistory} budget={activityPlan.budget}/>
     <DailyGoal key={`${date}-${goalRevision}`} date={date} minutes={research+auxiliary} onGoalsChange={setGoals}/>
    </section>
    <div className="grid overview-support">
     <Checkins categories={categories} data={preferences.checkins} date={date} today={localDate()} onChange={saveCheckins}/>
-    <TodoList key={date} date={date} items={todos[date]||[]} onChange={saveTodos}/>
+    <TodoList key={date} activityPlan={activityPlan} items={todos[date]||[]} onChange={saveTodos}/>
    </div>
    <section className="card overview-activities">
     <div className="card-title"><h2>当日活动</h2>
@@ -636,10 +635,11 @@ function App(){
     <div className="overview-date-controls"><button className="secondary" onClick={()=>setDate(localDate())}>回到今天</button>{datePicker}</div>
    </div>
    <div className="grid planlog-prep">
-    <DailyGoal key={`plan-${date}-${goalRevision}`} date={date} minutes={research+auxiliary} onGoalsChange={setGoals}/>
-    <TodoList key={`plan-${date}`} date={date} items={todos[date]||[]} viewFirst onChange={saveTodos}/>
+    <YesterdayReview date={yesterday} activities={activitiesForDate(preferences.activityPlanning,yesterday)}
+     quickTodos={todos[yesterday]??[]} completed={pomodoroHistory ? pomodoroHistory.byDate[yesterday]??0 : null}/>
+    <TodoList key={`plan-${date}`} activityPlan={activityPlan} items={todos[date]||[]} viewFirst onChange={saveTodos}/>
    </div>
-   <PlanLog openRequest={calendarPlanRequest} onRequestHandled={()=>setCalendarPlanRequest(null)} date={date} today={today} plans={preferences.plans} records={records} daily={daily} categories={categories} projects={projects} deliverables={deliverables} onChange={savePlans} onLogTasks={saveLogTasks} onLog={prefill=>openNew(prefill,true)} onEditLog={r=>edit(r,true)} recordEditor={showForm&&inlineRecord?compactRecordEditor:null} recordAnchor={showForm&&inlineRecord?inlineAnchor:null} onDismissRecord={dismissRecord}/>
+   <DailyActivityPlanning key={date} activityPlan={activityPlan} completed={pomodoroHistory ? pomodoroHistory.byDate[date] ?? 0 : null}/>
   </>}
   {tab==='stats'&&<><div className="topline overview-date-toolbar statistics-toolbar">
     <CategoryDurationPicker categories={categories} selected={durationCategories} onChange={saveDurationCategories}/>
@@ -664,6 +664,6 @@ function App(){
   {showProjects&&<ProjectManager projects={projects} deliverables={deliverables} records={records} onSave={saveProjects} onOpenDeliverables={openDeliverables} onClose={()=>setShowProjects(false)}/>}
   {showCategories&&<CategoryManager categories={categories} records={records} onSave={saveCategories} onClose={()=>setShowCategories(false)}/>}
   {showImport&&<div className="overlay"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="import-title"><div className="modal-header"><h2 id="import-title">导入 JSON 备份</h2><button className="close" aria-label="关闭导入" disabled={importBusy} onClick={()=>setShowImport(false)}>✕</button></div><p className="import-help">按记录 ID 合并。相同 ID 且内容一致时跳过；内容不同时可逐条选择版本，默认保留当前记录。备份内重复 ID 保留第一条。确认前不会修改数据；本次合并不会删除记录。</p><label className="backup-file">选择 JSON 备份文件<input type="file" accept=".json,application/json" disabled={importBusy} onChange={readBackup}/></label>{importBusy&&<p role="status">正在校验…</p>}{importError&&<p className="form-error" role="alert">{importError}</p>}{importData&&importPlan&&<div className="import-preview"><p>文件：{importData.name}</p><p>校验通过：{importData.records.length} 条记录{importData.deliverables.length?`、${importData.deliverables.length} 个交付项`:''}</p>{importData.settings&&<section className="settings-restore"><p>完整备份还包含 {Object.keys(importData.settings.goals).length} 天目标、{importData.settings.rewards.wishlist.length} 个心愿、{importData.settings.rewards.redemptions.length} 条兑换及 {importData.settings.rewards.restDays.length} 个休息日{importData.settings.todos?`、${Object.values(importData.settings.todos).reduce((n,items)=>n+items.length,0)} 条待办`:""}。</p><label><input type="checkbox" checked={restoreSettings} onChange={e=>setRestoreSettings(e.target.checked)}/>同时恢复目标、奖励、待办与个性化设置（覆盖当前目标、心愿、兑换、休息日及备份中的分类、项目和待办）</label><p className="import-help">默认合并记录和交付项，保留同 ID 的当前交付项。勾选后，同 ID 的交付项及奖励设置以备份为准。建议先导出当前完整备份。</p></section>}<p>当前已有：{records.length} 条 · 将新增：{importPlan.additions.length} 条 · 相同内容跳过：{importPlan.duplicates} 条 · 内容冲突：{importPlan.conflicts.length} 条 · 将更新：{importPlan.updates.length} 条</p>{importPlan.fileDuplicates>0&&<p>备份内重复 ID：{importPlan.fileDuplicates} 条，保留第一条。</p>}{importPlan.conflicts.length>0&&<section className="import-conflicts"><h3>选择冲突记录的版本</h3><p>备份没有可靠的修改时间，请核对后选择。</p><div className="backup-actions"><button className="secondary" onClick={()=>setImportChoices(Object.fromEntries(importPlan.conflicts.map(c=>[c.current.id,'incoming'])))}>全部使用备份版本</button><button className="secondary" onClick={()=>setImportChoices({})}>全部保留当前版本</button></div>{importPlan.conflicts.map(({current,incoming})=><div className="import-conflict" key={current.id}><strong>{current.title}</strong><p>当前：{current.date} {current.start}–{current.end} · {current.title} · {current.category}{current.project?` · ${current.project}`:''}{current.deliverableId?` · 交付项：${deliverableById.get(current.deliverableId)?.name||current.deliverableId}`:''}{current.coreMinutes!=null?` · 核心 ${current.coreMinutes} 分钟`:''}{current.note?` · 备注：${current.note}`:''}</p><p>备份：{incoming.date} {incoming.start}–{incoming.end} · {incoming.title} · {incoming.category}{incoming.project?` · ${incoming.project}`:''}{incoming.deliverableId?` · 交付项：${importData.deliverables.find(d=>d.id===incoming.deliverableId)?.name||incoming.deliverableId}`:''}{incoming.coreMinutes!=null?` · 核心 ${incoming.coreMinutes} 分钟`:''}{incoming.note?` · 备注：${incoming.note}`:''}</p><label>恢复版本<select aria-label={`恢复版本 ${current.id}`} value={importChoices[current.id]||'current'} onChange={e=>setImportChoices(old=>({...old,[current.id]:e.target.value}))}><option value="current">保留当前版本</option><option value="incoming">使用备份版本</option></select></label></div>)}</section>}{importPlan.overlaps&&<p className="import-warning">合并后的记录存在时间重叠。恢复会保留这些记录，请在恢复后检查时间轴。</p>}{!importPlan.additions.length&&!importPlan.updates.length&&<p>当前选择没有需要新增或更新的记录。</p>}</div>}<div className="actions"><button className="secondary" disabled={importBusy} onClick={()=>setShowImport(false)}>取消</button><button className="primary" disabled={importBusy||!canRestore} onClick={restoreBackup}>确认恢复</button></div></section></div>}
-  {showForm&&!(tab==='planlog'&&inlineRecord)&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}>{recordEditor}</div>}</div>
+  {showForm&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}>{recordEditor}</div>}</div>
 }
 export default App
