@@ -3,7 +3,16 @@ import {outlineRows,totalPlannedPomodoros} from './activityOutline.js'
 import {Check, X} from 'lucide-react'
 import {summarizeDailyTodos} from './ActivityPlanner.jsx'
 
-export default function DayReview({date,day,quickTodos,completed,title='昨日回顾',future=false}) {
+export const reviewNumber = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1})
+
+export function ReviewRatings({ratings,compact=false}) {
+  return <dl className={`review-ratings${compact?' review-daily-ratings':''}`}>
+    <div><dt aria-label="平均电量"><span aria-hidden="true">🔋</span>{!compact&&' 电量'}</dt><dd>{ratings?.energy==null?'—':reviewNumber.format(ratings.energy)}</dd></div>
+    <div><dt aria-label="平均愉悦值"><span aria-hidden="true">😊</span>{!compact&&' 愉悦值'}</dt><dd>{ratings?.mood==null?'—':reviewNumber.format(ratings.mood)}</dd></div>
+  </dl>
+}
+
+export default function DayReview({date,day,quickTodos,completed,title='昨日回顾',future=false,ratings,mostPomodoros=false}) {
   const titleId = useId()
   const activities = day?.reviewActivities??day?.activities??[]
   const rows = outlineRows(activities)
@@ -18,8 +27,8 @@ export default function DayReview({date,day,quickTodos,completed,title='昨日�
         const withinPlan = marked.filter(Boolean).length
         const extra = activity.extra??0
         const status = done?'已完成':withinPlan+extra>0?'部分完成':'未开始'
-        return <li key={activity.id}>
-          <div className="yesterday-review-outline-row" style={{paddingInlineStart:Math.min(depth,3)*12}}>
+        return <li key={activity.id} className={hasChildren?'yesterday-review-group':undefined}>
+          <div className="yesterday-review-outline-row" style={{paddingInlineStart:8+Math.min(depth,3)*12}}>
             <div className="yesterday-review-task">
               <span className={done?'yesterday-review-status is-done':undefined}>
                 {done&&<Check size={12} aria-label="已完成"/>}
@@ -39,15 +48,16 @@ export default function DayReview({date,day,quickTodos,completed,title='昨日�
     </ol>
   )
 
-  return <section className="card yesterday-review" aria-labelledby={titleId}>
+  return <section className={`card yesterday-review${mostPomodoros?' weekly-review-highlight':''}`} aria-labelledby={titleId}>
     <div className="card-title">
-      <h2 id={titleId}>{title}</h2>
+      <h2 id={titleId}>{title}{mostPomodoros&&<span className="weekly-review-badge">🎉 最多番茄</span>}</h2>
       <time dateTime={date}>{date}</time>
     </div>
     <div className="yesterday-review-summary">
-      <strong>番茄</strong>
-      <span>计划 <b>{estimate}</b> 个</span>
-      <span>完成 <b>{completed??'—'}</b>{completed!==null?' 个':''}</span>
+      <span className="review-pomodoro-ratio" role="img" aria-label={`番茄，完成 ${completed??'—'}，计划 ${estimate} 个`}>
+        🍅 <b className={completed===null?undefined:'pomodoro-metric-count'}>{completed??'—'}</b>/{estimate}
+      </span>
+      {ratings&&<ReviewRatings ratings={ratings} compact/>}
     </div>
     <div className="yesterday-review-task-heading">
       <h3>待办明细 <small>{done} / {total} 项完成</small></h3>

@@ -26,7 +26,7 @@ import DayReview from './YesterdayReview.jsx'
 import StatisticsViews from './StatisticsViews.jsx'
 import RecordCalendar from './RecordCalendar.jsx'
 import PomodoroTimer, {PomodoroMetric,usePomodoroHistory} from './PomodoroTimer.jsx'
-import {mergePomodoroHistory,pomodoroHistoryStorageEntries} from './pomodoro.js'
+import {mergePomodoroHistory,pomodoroHistoryStorageEntries,summarizePomodoroRatings} from './pomodoro.js'
 import {POMODORO_HISTORY_EVENT} from './pomodoroStore.js'
 import useMindfulnessAudio from './useMindfulnessAudio.js'
 import TodoList from './TodoList.jsx'
@@ -645,7 +645,8 @@ function App(){
    </div>
    <div className="grid planlog-prep">
     <DayReview date={yesterday} day={preferences.activityPlanning?.days[yesterday]}
-     quickTodos={todos[yesterday]??[]} completed={pomodoroHistory ? pomodoroHistory.byDate[yesterday]??0 : null}/>
+     quickTodos={todos[yesterday]??[]} completed={pomodoroHistory ? pomodoroHistory.byDate[yesterday]??0 : null}
+     ratings={summarizePomodoroRatings(pomodoroHistory?.archive,[yesterday]).overall}/>
     <TodoList key={`plan-${date}`} activityPlan={activityPlan} items={todos[date]||[]} viewFirst onChange={saveTodos}/>
    </div>
    <DailyActivityPlanning key={date} activityPlan={activityPlan} completed={pomodoroHistory ? pomodoroHistory.byDate[date] ?? 0 : null}/>

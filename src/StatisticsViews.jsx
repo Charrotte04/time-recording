@@ -1,11 +1,12 @@
 import {useId,useMemo,useState} from 'react'
-import {BriefcaseBusiness,ChevronLeft,ChevronRight,ListTodo,Timer} from 'lucide-react'
+import {Activity,BriefcaseBusiness,ChevronLeft,ChevronRight,ListTodo,Timer} from 'lucide-react'
 import {summarizeDailyTodos} from './ActivityPlanner.jsx'
 import {plannedTodoRows} from './activityOutline.js'
 import {CALENDAR_WEEKDAYS} from './calendar.js'
 import {weekBounds} from './checkins.js'
 import {dailyResearchDetails,shiftDay} from './rewards.js'
-import DayReview from './YesterdayReview.jsx'
+import {summarizePomodoroRatings} from './pomodoro.js'
+import DayReview,{ReviewRatings,reviewNumber} from './YesterdayReview.jsx'
 
 const views = [['charts','统计图表'],['weekly','每周回顾']]
 
@@ -16,13 +17,11 @@ function formatWorkTime(duration) {
   return hours||!remaining?`${hours} 小时${remaining?` ${remaining} 分`:''}`:`${remaining} 分钟`
 }
 
-function WeeklySummary({days,today,history,records,categories,planning,todos}) {
+function WeeklySummary({elapsed,pomodoros,ratings,history,records,categories,planning,todos}) {
   const titleId = useId()
   const workByDate = useMemo(()=>dailyResearchDetails(records,categories),[records,categories])
-  const elapsed = days.filter(date=>date<=today)
-  let pomodoros=0, minutes=0, coreMinutes=0, done=0, total=0
+  let minutes=0, coreMinutes=0, done=0, total=0
   for(const date of elapsed) {
-    pomodoros += history?.byDate[date]??0
     minutes += workByDate[date]?.minutes??0
     coreMinutes += workByDate[date]?.coreMinutes??0
     const day = planning?.days[date]
@@ -39,6 +38,9 @@ function WeeklySummary({days,today,history,records,categories,planning,todos}) {
       <div className="weekly-summary-metric">
         <h3><Timer size={15} aria-hidden="true"/> 本周番茄</h3>
         <strong><span className="pomodoro-metric-count">{pomodoros}</span> <small>个</small></strong>
+        <div className="weekly-summary-detail"><span>日均番茄</span>
+          <span><b>{reviewNumber.format(pomodoros/elapsed.length)}</b> 个</span>
+        </div>
         <div className="weekly-summary-detail"><span>总共累计</span>
           <span>{history?<><b className="pomodoro-metric-count">{history.total}</b> 个</>:'—'}</span>
         </div>
@@ -60,6 +62,10 @@ function WeeklySummary({days,today,history,records,categories,planning,todos}) {
         </div>
         <progress aria-label="待办完成率" max="1" value={completion}/>
       </div>
+      <div className="weekly-summary-metric">
+        <h3><Activity size={15} aria-hidden="true"/> 平均状态</h3>
+        <ReviewRatings ratings={ratings}/>
+      </div>
     </div>
   </section>
 }
@@ -72,6 +78,11 @@ export default function StatisticsViews({today,planning,todos,pomodoroHistory,re
   const start = selectedWeek??thisWeek
   const end = shiftDay(start,6)
   const dates = CALENDAR_WEEKDAYS.map((_,index)=>shiftDay(start,index))
+  const elapsed = dates.filter(date=>date<=today)
+  const counts = dates.map(date=>date<=today?pomodoroHistory?.byDate[date]??0:null)
+  const totalPomodoros = counts.reduce((sum,count)=>sum+(count??0),0)
+  const mostPomodoros = Math.max(...counts)
+  const ratings = active==='weekly'?summarizePomodoroRatings(pomodoroHistory?.archive,elapsed):null
 
   function handleTabKey(event,index) {
     let next
@@ -115,13 +126,15 @@ export default function StatisticsViews({today,planning,todos,pomodoroHistory,re
           </div>
         </div>
         <div className="weekly-review-grid">
-          <WeeklySummary days={dates} today={today} history={pomodoroHistory} records={records}
+          <WeeklySummary elapsed={elapsed} pomodoros={totalPomodoros} ratings={ratings.overall}
+            history={pomodoroHistory} records={records}
             categories={categories} planning={planning} todos={todos}/>
           {dates.map((date,index)=>{
             const future = date>today
             return <DayReview key={date} date={date} title={`周${CALENDAR_WEEKDAYS[index]}${date===today?' · 今天':''}`}
               day={planning?.days[date]} quickTodos={todos[date]??[]} future={future}
-              completed={future?null:pomodoroHistory?.byDate[date]??0}/>
+              completed={counts[index]} ratings={ratings.byDate.get(date)??{}}
+              mostPomodoros={mostPomodoros>0&&counts[index]===mostPomodoros}/>
           })}
         </div>
       </>}

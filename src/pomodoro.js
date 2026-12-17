@@ -395,6 +395,23 @@ export function summarizePomodoroHistory(history){
  return {total,byDate}
 }
 
+export function summarizePomodoroRatings(history,dates){
+ const samplesByDate=new Map(dates.map(date=>[date,[]]))
+ for(const attempt of Object.values(history?.attempts??{})){
+  if(attempt.focusStateBefore) samplesByDate.get(attempt.start?.date??attempt.date)?.push(attempt.focusStateBefore)
+  if(attempt.focusState) samplesByDate.get(attempt.date)?.push(attempt.focusState)
+ }
+ const average=(samples,metric)=>{
+  const scores=samples.map(sample=>sample[metric]).filter(validStateLevel)
+  return scores.length?scores.reduce((sum,score)=>sum+score,0)/scores.length:null
+ }
+ const ratings=samples=>({energy:average(samples,'energy'),mood:average(samples,'mood')})
+ return {
+  byDate:new Map([...samplesByDate].map(([date,samples])=>[date,ratings(samples)])),
+  overall:ratings([...samplesByDate.values()].flat()),
+ }
+}
+
 export function summarizePomodoros(storage){
  return summarizePomodoroHistory(readPomodoroHistory(storage))
 }
