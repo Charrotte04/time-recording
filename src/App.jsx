@@ -22,7 +22,8 @@ import {useCloudSync} from './useCloudSync.js'
 import DeliverableEditor from './DeliverableEditor.jsx'
 import ProjectStats from './ProjectStats.jsx'
 import DailyGoal from './DailyGoal.jsx'
-import YesterdayReview from './YesterdayReview.jsx'
+import DayReview from './YesterdayReview.jsx'
+import StatisticsViews from './StatisticsViews.jsx'
 import RecordCalendar from './RecordCalendar.jsx'
 import PomodoroTimer, {PomodoroMetric,usePomodoroHistory} from './PomodoroTimer.jsx'
 import {mergePomodoroHistory,pomodoroHistoryStorageEntries} from './pomodoro.js'
@@ -642,20 +643,22 @@ function App(){
     <div className="overview-date-controls"><button className="secondary" onClick={()=>setDate(localDate())}>回到今天</button>{datePicker}</div>
    </div>
    <div className="grid planlog-prep">
-    <YesterdayReview date={yesterday} activities={preferences.activityPlanning?.days[yesterday]?.reviewActivities??
-      activitiesForDate(preferences.activityPlanning,yesterday)}
+    <DayReview date={yesterday} day={preferences.activityPlanning?.days[yesterday]}
      quickTodos={todos[yesterday]??[]} completed={pomodoroHistory ? pomodoroHistory.byDate[yesterday]??0 : null}/>
     <TodoList key={`plan-${date}`} activityPlan={activityPlan} items={todos[date]||[]} viewFirst onChange={saveTodos}/>
    </div>
    <DailyActivityPlanning key={date} activityPlan={activityPlan} completed={pomodoroHistory ? pomodoroHistory.byDate[date] ?? 0 : null}/>
   </>}
-  {tab==='stats'&&<><div className="topline overview-date-toolbar statistics-toolbar">
+  {tab==='stats'&&<StatisticsViews today={today} planning={preferences.activityPlanning} todos={todos}
+   pomodoroHistory={pomodoroHistory} records={statisticsRecords} categories={categories}>
+   <div className="topline overview-date-toolbar statistics-toolbar">
     <CategoryDurationPicker categories={categories} selected={durationCategories} onChange={saveDurationCategories}/>
     {datePicker}
    </div>{showExamples&&<p className="import-help">示例预览。添加或导入自己的记录后，图表会显示真实数据。</p>}<div className="grid"><CategoryTrend records={chartRecords} categories={chartCategories} date={date} segmentsForDay={segmentsForDay}/><section className="card"><div className="card-title"><h2>所选日期的分类分布</h2></div>{categoryData.length?<><div className="donut"><ResponsiveContainer width="100%" height={245}><PieChart><Pie data={categoryData} dataKey="value" nameKey="name" innerRadius={65} outerRadius={95}>{categoryData.map(x=><Cell key={x.name} fill={x.color}/>)}</Pie><Tooltip contentStyle={{backgroundColor:"rgba(20, 28, 45, .91)",border:"1px solid rgba(150, 165, 195, .32)",borderRadius:10,boxShadow:"0 6px 18px #0004",backdropFilter:"blur(6px)",color:"#e8ecf5"}} labelStyle={{color:"#e8ecf5"}} formatter={v=>pretty(v)}/></PieChart></ResponsiveContainer></div><div className="legend">{categoryData.map(x=><div key={x.name}><span className="dot" style={{background:x.color}}/>{x.name}<b>{pretty(x.value)}</b></div>)}</div></>:<div className="empty">该日期暂无数据</div>}</section></div><div className="grid routine-grid"><RoutineTrend type="sleep" records={statisticsRecords} categories={categories} date={date} settings={preferences.routine} onSettingsChange={saveRoutineSettings}/><RoutineTrend type="work" records={statisticsRecords} categories={categories} goals={goals} date={date} settings={preferences.routine} onSettingsChange={saveRoutineSettings}/>
     {durationCategories.map(category=><CategoryDurationTrend key={category.id} category={category} records={statisticsRecords}
       categories={categories} date={date} segmentsForDay={segmentsForDay}/>)}
-   </div><ProjectStats records={chartRecords} categories={chartCategories} projects={projects} date={date}/></>}
+   </div><ProjectStats records={chartRecords} categories={chartCategories} projects={projects} date={date}/>
+  </StatisticsViews>}
   {tab==='deliverables'&&<>
     {deliveryProjectId&&<button className="secondary" onClick={()=>setDeliveryProjectId(null)}>查看所有项目</button>}
     <p className="import-help">按项目管理交付项。截止时间、阶段成果和完成时间按本机时区显示。</p>

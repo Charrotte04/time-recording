@@ -573,6 +573,28 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .category-duration-trend:last-child:nth-child(odd){grid-column:1/-1}
 .category-duration-unit{height:30px;flex-shrink:0;padding:0 7px;border:1px solid #34435d;border-radius:7px;background:#192336;color:#dce5f4;font-size:12px;color-scheme:dark}
 .statistics-toolbar{gap:8px;flex-wrap:wrap}
+.statistics-view-tabs{display:flex;gap:8px;margin-bottom:18px}
+.statistics-view-tabs button[aria-selected="true"]{background:#302645;border-color:#876cb2;color:#e1d3ff}
+.weekly-review-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.weekly-review-toolbar p{margin:0;color:#a7b5ca;font-size:13px;font-variant-numeric:tabular-nums}
+.weekly-review-navigation{display:flex;gap:6px}
+.weekly-review-navigation .secondary{padding:6px 9px;font-size:12px}
+.weekly-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;align-items:start}
+.weekly-review-summary{grid-column:1/-1}
+.weekly-summary-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.weekly-summary-metric{min-width:0;padding:12px 14px;border-radius:9px;background:#101929;font-variant-numeric:tabular-nums}
+.weekly-summary-metric h3{display:flex;align-items:center;gap:7px;margin:0;color:#a7b5ca;font-size:12px;font-weight:500}
+.weekly-summary-metric>strong{display:block;margin:6px 0 10px;font-size:clamp(19px,2vw,25px);line-height:1.2}
+.weekly-summary-metric>strong small{color:#a7b5ca;font-size:13px;font-weight:500}
+.weekly-summary-detail{display:flex;justify-content:space-between;align-items:baseline;gap:6px;color:#a7b5ca;font-size:11px}
+.weekly-summary-detail b:not(.pomodoro-metric-count){color:#e8ecf5}
+.weekly-summary-metric :is(meter,progress){display:block;width:100%;height:5px;margin-top:7px;appearance:none;border:0;border-radius:999px;background:#29364d}
+.weekly-summary-metric meter::-webkit-meter-bar{height:5px;border:0;background:#29364d}
+.weekly-summary-metric meter::-webkit-meter-optimum-value{border-radius:999px;background:#a78bfa}
+.weekly-summary-metric meter::-moz-meter-bar{border-radius:999px;background:#a78bfa}
+.weekly-summary-metric progress::-webkit-progress-bar{border-radius:999px;background:#29364d}
+.weekly-summary-metric progress::-webkit-progress-value{border-radius:999px;background:#64c6ae}
+.weekly-summary-metric progress::-moz-progress-bar{border-radius:999px;background:#64c6ae}
 .category-duration-picker .trend-category-menu{min-width:100%;width:max-content;max-width:min(260px,calc(100vw - 70px))}
 .routine-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#a8b4ca;margin-top:12px}
 .routine-mode select{min-width:0;max-width:100%;background:#192336;color:#dce5f4;border:1px solid #34435d;border-radius:8px;padding:7px;font:inherit}
@@ -974,7 +996,12 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .yesterday-review-list{list-style:none;margin:4px 0 0;padding:0}
 .yesterday-review-list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding:6px 0;border-bottom:1px solid #27334a}
 .yesterday-review-list>li:last-child{border-bottom:0}
+.yesterday-review-outline>li{display:block;padding:0}
+.yesterday-review-outline .yesterday-review-outline{margin-top:0}
+.yesterday-review-outline-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 10px;padding-block:6px}
 .yesterday-review-task{color:#e1e8f4;font-size:12px;overflow-wrap:anywhere}
+.yesterday-review-task .yesterday-review-status{display:inline;white-space:normal;font-size:inherit}
+.yesterday-review-task .yesterday-review-status svg{vertical-align:middle;margin-inline-end:4px}
 .yesterday-review-task small{display:block;margin-top:2px;color:#9aa8c0;font-size:10px}
 .yesterday-review-status{display:inline-flex;align-items:center;gap:4px;color:#a7b5ca;font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .yesterday-review-status.is-done{color:#9dd9c6}
