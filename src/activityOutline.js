@@ -6,7 +6,7 @@ export function outlineRows(activities) {
   const groups = new Map()
   for (const activity of activities) {
     for (const source of [splitSource(activity),activity.outlineGroup]) {
-      if (source) groups.set(`split:${source.id}`,{id:`split:${source.id}`,title:source.title,splitGroup:source})
+      if (source) groups.set(`split:${source.id}`,{id:`split:${source.id}`,title:source.title,note:source.note,splitGroup:source})
     }
   }
 
@@ -27,7 +27,9 @@ export function outlineRows(activities) {
   const rows = []
   const visit = (parent,depth) => {
     const siblings = siblingsByParent.get(parent?.id??null)??[]
-    return siblings.reduce((total,activity,index)=>{
+    let allocated = 0
+    let allDone = siblings.length>0
+    siblings.forEach((activity,index)=>{
       const row = {
         activity,parent,depth,
         previous:siblings[index-1],
@@ -35,18 +37,33 @@ export function outlineRows(activities) {
         hasChildren:siblingsByParent.has(activity.id),
       }
       rows.push(row)
-      row.allocated = row.hasChildren?visit(activity,depth+1):0
-      return total+(row.hasChildren?row.allocated:activity.estimate)
-    },0)
+      const children = row.hasChildren?visit(activity,depth+1):null
+      row.allocated = children?.allocated??0
+      row.done = activity.done??children?.allDone??false
+      allocated += children?.allocated??activity.estimate
+      allDone = allDone&&row.done
+    })
+    return {allocated,allDone}
   }
   visit(null,0)
   return rows
 }
 
 export function plannedTodoRows(activities) {
-  return outlineRows(activities).filter(({activity,hasChildren})=>
-    !activity.splitGroup&&(!hasChildren||Boolean(activity.marks?.length||activity.extra)),
-  )
+  return outlineRows(activities).filter(({activity})=>!activity.splitGroup)
+}
+
+export function returnOutlineRow(activities,activityId) {
+  const rows = outlineRows(activities)
+  const start = rows.findIndex(row=>row.activity.id===activityId)
+  if(start===-1)return activities
+
+  const returnedIds = new Set([activityId])
+  const depth = rows[start].depth
+  for(let index=start+1;index<rows.length&&rows[index].depth>depth;index++){
+    returnedIds.add(rows[index].activity.id)
+  }
+  return activities.map(activity=>returnedIds.has(activity.id)?{...activity,selected:false}:activity)
 }
 
 export function moveOutlineRow(activities,row,action) {

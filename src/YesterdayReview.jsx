@@ -4,9 +4,10 @@ import {Check, X} from 'lucide-react'
 import {summarizeDailyTodos} from './ActivityPlanner.jsx'
 
 export default function YesterdayReview({date,activities,quickTodos,completed}) {
-  const planned = plannedTodoRows(activities).map(({activity,parent})=>parent?{...activity,reviewParent:parent.title}:activity)
+  const plannedRows = plannedTodoRows(activities)
+  const planned = plannedRows.map(({activity,parent,done})=>({...activity,done,reviewParent:parent?.title}))
   const estimate = totalPlannedPomodoros(activities)
-  const {done,total} = summarizeDailyTodos(quickTodos,planned)
+  const {done,total} = summarizeDailyTodos(quickTodos,plannedRows)
 
   return <section className="card yesterday-review" aria-labelledby="yesterday-review-title">
     <div className="card-title">
@@ -27,7 +28,7 @@ export default function YesterdayReview({date,activities,quickTodos,completed}) 
         const marked = Array.from({length:activity.estimate},(_,slot)=>activity.marks?.includes(slot)??false)
         const withinPlan = marked.filter(Boolean).length
         const extra = activity.extra??0
-        const status = withinPlan===activity.estimate?'已完成':withinPlan+extra>0?'部分完成':'未开始'
+        const status = activity.done?'已完成':withinPlan+extra>0?'部分完成':'未开始'
         return <li key={activity.id}>
           <div className="yesterday-review-task">
             <span>{activity.title}</span>

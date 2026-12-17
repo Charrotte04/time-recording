@@ -1,7 +1,7 @@
 import HistoryCalendar from './HistoryCalendar.jsx'
 import {validateLogTasks} from './plans.js'
 import DailyActivityPlanning,{useDailyActivities} from './ActivityPlanner.jsx'
-import {activitiesForDate} from './activityPlanning.js'
+import {activitiesForDate,returnUnfinishedActivities} from './activityPlanning.js'
 import {outlineRows} from './activityOutline.js'
 import Checkins from './Checkins.jsx'
 import RoutineTrend from './RoutineTrend.jsx'
@@ -10,7 +10,7 @@ import CategoryDurationTrend, {CategoryDurationPicker} from './CategoryDurationT
 import EditableSubtitle from './EditableSubtitle.jsx'
 import {PREFERENCES_KEY,loadPreferences,validatePreferences,DEFAULT_SUBTITLE} from './preferences.js'
 import TemporalInput, {withStartTime} from './TemporalInput.jsx'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 import { BedDouble, BookOpen, BrushCleaning, Dumbbell, Gamepad2, Utensils, Plus, Clock3, BriefcaseBusiness, CalendarDays, ChartNoAxesCombined, Trash2, Pencil, Download, PiggyBank, Settings, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Columns3 } from 'lucide-react'
 import './App.css'
@@ -229,6 +229,13 @@ function App(){
   const [managementOpen,setManagementOpen]=useState(false)
   const [date,setDate]=useState(localDate())
   const activityPlan=useDailyActivities(date,preferences.activityPlanning,saveActivityPlanning)
+  const saveRollover=useEffectEvent(next=>activityPlan.savePlanning(next))
+  useEffect(()=>{
+    if(cloudSync.externalChange)return
+    const planning=preferences.activityPlanning
+    const next=returnUnfinishedActivities(planning,today)
+    if(next!==planning)saveRollover(next)
+  },[today,preferences.activityPlanning,cloudSync.externalChange])
   const yesterday=shiftDate(today,-1)
   const todayPlannedActivities=outlineRows(activitiesForDate(preferences.activityPlanning,today))
     .filter(row=>!row.hasChildren&&!row.activity.retainedMerge).map(row=>row.activity)
@@ -635,7 +642,8 @@ function App(){
     <div className="overview-date-controls"><button className="secondary" onClick={()=>setDate(localDate())}>回到今天</button>{datePicker}</div>
    </div>
    <div className="grid planlog-prep">
-    <YesterdayReview date={yesterday} activities={activitiesForDate(preferences.activityPlanning,yesterday)}
+    <YesterdayReview date={yesterday} activities={preferences.activityPlanning?.days[yesterday]?.reviewActivities??
+      activitiesForDate(preferences.activityPlanning,yesterday)}
      quickTodos={todos[yesterday]??[]} completed={pomodoroHistory ? pomodoroHistory.byDate[yesterday]??0 : null}/>
     <TodoList key={`plan-${date}`} activityPlan={activityPlan} items={todos[date]||[]} viewFirst onChange={saveTodos}/>
    </div>

@@ -1,3 +1,5 @@
+import {outlineRows} from './activityOutline.js'
+
 const ACTIVITY_PREFIX = 'time-recording-activity-plan-v1:'
 const BUDGET_PREFIX = 'time-recording-pomodoro-budget-v1:'
 const GROUP_BUDGET_PREFIX = 'time-recording-activity-group-budgets-v1:'
@@ -9,7 +11,8 @@ const title = value => typeof value==='string'&&value.trim().length>0&&value.len
 const id = value => typeof value==='string'&&value.length>0&&!['__proto__','constructor','prototype'].includes(value)
 const natural = value => Number.isSafeInteger(value)&&value>=0
 const dateKey = value => /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value
-const group = value => object(value)&&id(value.id)&&title(value.title)
+const group = value => object(value)&&id(value.id)&&title(value.title)&&
+  (value.note===undefined||typeof value.note==='string'&&value.note.length<=2000)
 const optionalGroup = value => value==null||group(value)
 
 function checkActivities(items, selected, seen) {
@@ -21,6 +24,8 @@ function checkActivities(items, selected, seen) {
         (item.marks!==undefined&&(!Array.isArray(item.marks)||
           item.marks.some(slot=>!natural(slot)||slot>=item.estimate)||new Set(item.marks).size!==item.marks.length))||
         (item.extra!==undefined&&!natural(item.extra))||
+        (item.done!==undefined&&typeof item.done!=='boolean')||
+        (item.note!==undefined&&(typeof item.note!=='string'||item.note.length>2000))||
         (item.parts!==undefined&&(!Array.isArray(item.parts)||!item.parts.every(title)))||
         !optionalGroup(item.splitFrom)||!optionalGroup(item.outlineGroup)||
         (item.outlineParentId!=null&&!id(item.outlineParentId))||
@@ -49,6 +54,7 @@ export function validateActivityPlanning(planning) {
   for (const [date,day] of Object.entries(planning.days)) {
     if (!dateKey(date)||!object(day)) throw new Error('活动规划的日期无效。')
     if (day.activities!==undefined) checkActivities(day.activities,true,seen)
+    if (day.reviewActivities!==undefined) checkActivities(day.reviewActivities,true,new Set())
     if (day.budget!==undefined&&!budgetValid(day.budget)) throw new Error('番茄容量设置无效。')
     if (day.groupBudgets!==undefined&&!groupBudgetsValid(day.groupBudgets)) throw new Error('分组番茄预算无效。')
   }
@@ -67,6 +73,44 @@ export function patchPlanningDay(planning, date, patch) {
 export function updatePlannedActivities(planning, date, activities) {
   const next = patchPlanningDay(planning,date,{activities:activities.filter(item=>item.selected)})
   return {...next,backlog:activities.filter(item=>!item.selected)}
+}
+
+export function updateActivityGroup(planning,groupId,patch) {
+  const updateGroup = group=>group?.id===groupId?{...group,...patch}:group
+  const update = activity=>{
+    const splitFrom=updateGroup(activity.splitFrom)
+    const outlineGroup=updateGroup(activity.outlineGroup)
+    const mergeSources=activity.mergeSources?.map(update)
+    return {...activity,
+      ...(splitFrom!==undefined?{splitFrom}:{}),
+      ...(outlineGroup!==undefined?{outlineGroup}:{}),
+      ...(mergeSources?{mergeSources}:{}),
+    }
+  }
+  return {...planning,backlog:planning.backlog.map(update),
+    days:Object.fromEntries(Object.entries(planning.days).map(([date,day])=>[date,{
+      ...day,...(day.activities?{activities:day.activities.map(update)}:{}),
+    }])),
+  }
+}
+
+export function returnUnfinishedActivities(planning,today) {
+  if(!planning)return planning
+  const backlog=[...planning.backlog]
+  const days={...planning.days}
+  let changed=false
+  for(const date of Object.keys(days).sort()){
+    const day=days[date]
+    if(date>=today||day.reviewActivities||!day.activities?.length)continue
+    const unfinished=new Set(outlineRows(day.activities)
+      .filter(row=>!row.activity.splitGroup&&!row.activity.retainedMerge&&!row.done).map(row=>row.activity.id))
+    if(!unfinished.size)continue
+    days[date]={...day,reviewActivities:day.activities,
+      activities:day.activities.filter(activity=>!unfinished.has(activity.id))}
+    backlog.push(...day.activities.filter(activity=>unfinished.has(activity.id)).map(activity=>({...activity,selected:false})))
+    changed=true
+  }
+  return changed?{...planning,backlog,days}:planning
 }
 
 export function readLegacyActivityPlanning(storage) {
