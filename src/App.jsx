@@ -238,8 +238,9 @@ function App(){
     if(next!==planning)saveRollover(next)
   },[today,preferences.activityPlanning,cloudSync.externalChange])
   const yesterday=shiftDate(today,-1)
-  const todayPlannedActivities=outlineRows(activitiesForDate(preferences.activityPlanning,today))
-    .filter(row=>!row.hasChildren&&!row.activity.retainedMerge).map(row=>row.activity)
+  const unfinishedPlannedActivities=outlineRows(activitiesForDate(preferences.activityPlanning,today))
+    .filter(row=>!row.done&&!row.hasChildren&&!row.activity.retainedMerge).map(row=>row.activity)
+  const unfinishedQuickTodos=(todos[today]??[]).filter(item=>!item.done)
   useEffect(()=>{
     let previousDay=localDate()
     const refreshDay=()=>{
@@ -534,7 +535,7 @@ function App(){
       🧘{mindfulnessClock&&<span className="mindfulness-elapsed" aria-hidden="true">{mindfulnessClock}</span>}
      </button>}
      <PomodoroTimer available={tab==='today'||tab==='planlog'} categories={categories} recordFocus={recordFocus}
-      plannedTodos={todayPlannedActivities} quickTodos={todos[today]??[]}/>
+      plannedTodos={unfinishedPlannedActivities} quickTodos={unfinishedQuickTodos}/>
      {tab==='rewards'&&<button className="secondary" onClick={()=>setShowRewardRules(true)}>查看规则</button>}
      {!(tab==='history'&&historyView==='week')&&<button className="primary" onClick={()=>openNew()}><Plus size={18}/> 添加记录</button>}
     </div>
