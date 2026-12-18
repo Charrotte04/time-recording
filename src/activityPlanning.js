@@ -1,4 +1,4 @@
-import {outlineRows} from './activityOutline.js'
+import {outlineRows,returnedActivity} from './activityOutline.js'
 
 const ACTIVITY_PREFIX = 'time-recording-activity-plan-v1:'
 const BUDGET_PREFIX = 'time-recording-pomodoro-budget-v1:'
@@ -74,7 +74,12 @@ export function patchPlanningDay(planning, date, patch) {
 }
 
 export function updatePlannedActivities(planning, date, activities) {
-  const next = patchPlanningDay(planning,date,{activities:activities.filter(item=>item.selected)})
+  const scheduled=activities.filter(item=>item.selected)
+  const budgets=planning?.days[date]?.groupBudgets
+  const activeGroups=new Set(outlineRows(scheduled).filter(row=>row.activity.splitGroup).map(row=>row.activity.splitGroup.id))
+  const next = patchPlanningDay(planning,date,{activities:scheduled,
+    ...(budgets?{groupBudgets:Object.fromEntries(Object.entries(budgets).filter(([id])=>activeGroups.has(id)))}:{}),
+  })
   return {...next,backlog:activities.filter(item=>!item.selected)}
 }
 
@@ -105,12 +110,22 @@ export function returnUnfinishedActivities(planning,today) {
   for(const date of Object.keys(days).sort()){
     const day=days[date]
     if(date>=today||day.reviewActivities||!day.activities?.length)continue
-    const unfinished=new Set(outlineRows(day.activities)
-      .filter(row=>!row.activity.splitGroup&&!row.activity.retainedMerge&&!row.done).map(row=>row.activity.id))
+    const rows=outlineRows(day.activities)
+    const byId=new Map(rows.map(row=>[row.activity.id,row]))
+    const unfinished=new Set()
+    for(const row of rows){
+      if(row.done||row.activity.retainedMerge||row.activity.splitGroup)continue
+      unfinished.add(row.activity.id)
+      let parent=row.parent
+      while(parent&&!parent.splitGroup){
+        unfinished.add(parent.id)
+        parent=byId.get(parent.id)?.parent
+      }
+    }
     if(!unfinished.size)continue
     days[date]={...day,reviewActivities:day.activities,
       activities:day.activities.filter(activity=>!unfinished.has(activity.id))}
-    backlog.push(...day.activities.filter(activity=>unfinished.has(activity.id)).map(activity=>({...activity,selected:false})))
+    backlog.push(...rows.filter(row=>unfinished.has(row.activity.id)).map(row=>returnedActivity(row,unfinished)))
     changed=true
   }
   return changed?{...planning,backlog,days}:planning

@@ -999,6 +999,10 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .yesterday-review .card-title h2{font-size:14px;font-weight:600;color:#dce5f3}
 .yesterday-review time{font-size:11px;color:#91a0b9;font-variant-numeric:tabular-nums}
 .yesterday-review-summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding:7px 10px;border-radius:7px;background:#101929;font-size:14px;color:#a7b5ca;font-variant-numeric:tabular-nums}
+.planlog-prep .yesterday-review-summary{justify-content:center;align-items:center;gap:8px 0;padding:12px 8px;font-size:18px;border:1px solid #27334a;border-radius:10px;background:linear-gradient(180deg,#182234,#111a29)}
+.planlog-prep .review-pomodoro-ratio,.planlog-prep .review-daily-ratings>div{padding-inline:clamp(8px,1.1vw,16px)}
+.planlog-prep .review-daily-ratings{justify-content:center;gap:0}
+.planlog-prep .review-daily-ratings>div{border-inline-start:1px solid #35435a}
 .review-pomodoro-ratio{white-space:nowrap}
 .yesterday-review-task-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin-top:12px}
 .yesterday-review-task-heading h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:14px}

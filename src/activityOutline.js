@@ -1,7 +1,7 @@
 import {splitSource} from './activityMerge.js'
 
-export function outlineRows(activities) {
-  const selected = activities.filter(activity=>activity.selected)
+export function outlineRows(activities,scheduled=true) {
+  const selected = activities.filter(activity=>activity.selected===scheduled)
   const byId = new Map(selected.map(activity=>[activity.id,activity]))
   const groups = new Map()
   for (const activity of activities) {
@@ -19,7 +19,8 @@ export function outlineRows(activities) {
   for (const activity of selected) {
     const source = splitSource(activity)
     const preferred = activity.outlineParentId===undefined&&source?`split:${source.id}`:activity.outlineParentId
-    const parent = byId.get(preferred)??groups.get(preferred)
+    const parent = byId.get(preferred)??groups.get(preferred)??
+      (preferred!=null&&activity.outlineGroup?groups.get(`split:${activity.outlineGroup.id}`):undefined)
     if (parent?.splitGroup&&!siblingsByParent.has(parent.id)) attach(parent,null)
     attach(activity,parent)
   }
@@ -63,7 +64,25 @@ export function returnOutlineRow(activities,activityId) {
   for(let index=start+1;index<rows.length&&rows[index].depth>depth;index++){
     returnedIds.add(rows[index].activity.id)
   }
-  return activities.map(activity=>returnedIds.has(activity.id)?{...activity,selected:false}:activity)
+  const rowsById=new Map(rows.map(row=>[row.activity.id,row]))
+  return activities.map(activity=>{
+    if(!returnedIds.has(activity.id)||activity.retainedMerge)return activity
+    return returnedActivity(rowsById.get(activity.id),returnedIds)
+  })
+}
+
+export function returnedActivity({activity,parent},returnedIds) {
+  const group=parent?.splitGroup??(parent&&!returnedIds.has(parent.id)?
+    {id:parent.id,title:parent.title,...(parent.note?{note:parent.note}:{})}:undefined)
+  return resetActivityProgress({...activity,
+    outlineParentId:parent?.id??null,outlineGroup:group,splitFrom:group??null,
+  })
+}
+
+export function resetActivityProgress(activity,selected=false) {
+  const {marks:_marks,extra:_extra,done:_done,...rest}=activity
+  return {...rest,estimate:1,selected,
+    ...(activity.mergeSources?{mergeSources:activity.mergeSources.map(source=>resetActivityProgress(source,source.selected))}:{})}
 }
 
 export function moveOutlineRow(activities,row,action) {

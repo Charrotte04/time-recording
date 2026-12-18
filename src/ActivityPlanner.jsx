@@ -7,7 +7,7 @@ import {estimatePomodoroBudget,selectedBudgetHours} from './pomodoroBudget.js'
 import {activitiesForDate,emptyBudget,patchPlanningDay,updateActivityGroup,updatePlannedActivities} from './activityPlanning.js'
 import {combineActivities,completedMergeSlots,KEEP_MERGED,restoreMergedActivities,splitSource} from './activityMerge.js'
 import {parseBulkActivities} from './activityBulk.js'
-import {moveOutlineRow,outlineRows,returnOutlineRow,totalPlannedPomodoros} from './activityOutline.js'
+import {moveOutlineRow,outlineRows,resetActivityProgress,returnOutlineRow,totalPlannedPomodoros} from './activityOutline.js'
 
 const newActivity = (title, estimate = 1, selected = false) => ({
   id: crypto.randomUUID(), title, estimate, selected,
@@ -292,17 +292,20 @@ function ActivityPlanner({capacity,activityPlan}) {
   )
   const splitGroups = new Map()
   for (const activity of activities) {
-    const parent = splitSource(activity)
-    if (parent) splitGroups.set(parent.id,parent)
+    for(const parent of [splitSource(activity),activity.outlineGroup]){
+      if(parent)splitGroups.set(parent.id,parent)
+    }
   }
-  const candidateGroups = new Map()
-  for (const activity of candidates) {
-    const parent = splitSource(activity)
-    const key = parent?.id??activity.id
-    const group = candidateGroups.get(key)
-    if (group) group.items.push(activity)
-    else candidateGroups.set(key,{title:parent?.title,items:[activity]})
+  const candidateRows = outlineRows(activities,false)
+  const candidateById = new Map(candidates.map(item=>[item.id,item]))
+  const subtreeEnd = index=>{
+    let end=index+1
+    while(end<candidateRows.length&&candidateRows[end].depth>candidateRows[index].depth)end++
+    return end
   }
+  const splitRowIndex=editor?.kind==='split'?candidateRows.findIndex(row=>
+    row.activity.id===(editor.id??editor.outlineParentId??`split:${editor.parent?.id}`)):-1
+  const splitEndIndex=splitRowIndex>=0?subtreeEnd(splitRowIndex)-1:-1
   const total = totalPlannedPomodoros(activities)
   const overCapacity = capacity===null?0:Math.max(total-capacity,0)
   const capacityLabel = capacity===null?`已安排 ${total} 个番茄，容量待估计`:
@@ -345,7 +348,7 @@ function ActivityPlanner({capacity,activityPlan}) {
   }
   const schedule = items => {
     const selected = new Set(items.map(item=>item.id))
-    if (commit([...activities.filter(item=>!selected.has(item.id)),...items.map(item=>({...item,selected:true}))])) {
+    if (commit([...activities.filter(item=>!selected.has(item.id)),...items.map(item=>resetActivityProgress(item,true))])) {
       setMergeIds(ids=>ids.filter(id=>!selected.has(id)))
       if(selected.has(editor?.id))setEditor(null)
       return true
@@ -390,22 +393,26 @@ function ActivityPlanner({capacity,activityPlan}) {
     event.preventDefault()
     const title = editor.text.trim()
     const source = activities.find(item=>item.id===editor.id)
-    const parent = editor.parent??(source&&(splitSource(source)??{id:source.id,title:source.title}))
+    const sourceRow = candidateRows.find(row=>row.activity.id===editor.id)
+    const outlineParentId=editor.outlineParentId??(sourceRow?.parent&&!sourceRow.parent.splitGroup?source.id:undefined)
+    const parent = editor.parent??(source&&(sourceRow?.parent?.splitGroup??{id:source.id,title:source.title}))
     if (!title||!parent) return
 
-    const child = {...newActivity(title),splitFrom:parent}
-    const last = activities.find(item=>item.id===editor.lastId)??activities.findLast(item=>splitSource(item)?.id===parent.id)
+    const child = {...newActivity(title),...(outlineParentId?
+      {outlineParentId}:{splitFrom:parent})}
+    const last = activities.find(item=>item.id===editor.lastId)??activities.findLast(item=>
+      outlineParentId?item.outlineParentId===outlineParentId:splitSource(item)?.id===parent.id)
     let next
     if (source) {
       const recorded = completedMergeSlots(source).length>0||source.note||source.done
       next = activities.flatMap(item=>item.id===source.id?
-        (recorded?[{...item,splitFrom:parent},child]:[child]):[item])
+        (outlineParentId?[item,child]:recorded?[{...item,splitFrom:parent,outlineParentId:`split:${parent.id}`},child]:[child]):[item])
     } else {
       next = activities.toSpliced(last?activities.indexOf(last)+1:activities.length,0,child)
     }
     if (!commit(next)) return
     setMergeIds(ids=>ids.filter(id=>id!==source?.id))
-    setEditor({kind:'split',parent,lastId:child.id,text:''})
+    setEditor({kind:'split',parent,outlineParentId,lastId:child.id,text:''})
     splitInput.current?.focus()
   }
   const saveEdit = event => {
@@ -420,7 +427,15 @@ function ActivityPlanner({capacity,activityPlan}) {
         setError('请选择至少两项待整理活动。')
         return false
       }
+      const sourceParents=sources.map(source=>candidateRows.find(row=>row.activity.id===source.id)?.parent)
+      const parent=sourceParents[0]
+      const sameParent=sourceParents.every(candidate=>candidate?.id===parent?.id)
       const merged = combineActivities(newActivity(text),sources)
+      if(sameParent){
+        merged.outlineParentId=parent?.id??null
+        merged.outlineGroup=parent?.splitGroup
+        merged.splitFrom=parent?.splitGroup??null
+      }
       if (!commit([...activities.filter(item=>!sources.includes(item)),merged])) return false
       setMergeIds([])
     } else if(editor.kind==='rename-group'){
@@ -458,7 +473,7 @@ function ActivityPlanner({capacity,activityPlan}) {
   })
   const removeActivities = ids=>{
     const removed = new Set(ids)
-    const parents = new Map(outlineRows(activities).map(row=>[row.activity.id,row.parent]))
+    const parents = new Map([...outlineRows(activities),...candidateRows].map(row=>[row.activity.id,row.parent]))
     const next = activities.filter(item=>!removed.has(item.id)).map(item=>{
       let parent = parents.get(item.id)
       if(!parent||!removed.has(parent.id))return item
@@ -495,14 +510,21 @@ function ActivityPlanner({capacity,activityPlan}) {
           <input aria-label="活动名称" placeholder="输入活动名称" maxLength={160} value={title} onChange={event=>setTitle(event.target.value)}/>
           <button type="submit" className="secondary" disabled={!title.trim()}><Plus size={15}/> 添加</button>
         </form>
-        {candidateGroups.size>0 ? <ul className="activity-planner-list activity-planner-backlog">
-          {[...candidateGroups].map(([id,group])=>{
+        {candidateRows.length>0 ? <ul className="activity-planner-list activity-planner-backlog">
+          {candidateRows.map(({activity,depth,hasChildren},index)=>{
+            const group=activity.splitGroup
+            const id=group?.id??activity.id
+            const groupItems=candidateRows.slice(index,subtreeEnd(index))
+              .filter(row=>!row.activity.splitGroup).map(row=>candidateById.get(row.activity.id))
             const addingToGroup=editor?.kind==='split'&&editor.parent?.id===id
             const renamingGroup=editor?.kind==='rename-group'&&editor.id===id
-            const groupIds=group.items.map(activity=>activity.id)
+            const splitting=editor?.kind==='split'&&editor.id===activity.id
+            const renaming=editor?.kind==='rename'&&editor.id===activity.id
+            const groupIds=groupItems.map(activity=>activity.id)
             const selectedCount=groupIds.filter(id=>mergeIds.includes(id)).length
-            return <Fragment key={id}>
-            {group.title&&<li className="activity-planner-split-heading">
+            const indent={paddingInlineStart:Math.min(depth,3)*12}
+            return <Fragment key={activity.id}>
+            {group?<li className="activity-planner-split-heading" style={indent}>
               <div className="activity-planner-name">
               <input type="checkbox" aria-label={`选择整组活动：${group.title}`}
                 checked={selectedCount===groupIds.length}
@@ -528,19 +550,16 @@ function ActivityPlanner({capacity,activityPlan}) {
                </button>
                <button type="button" className="icon-btn activity-planner-pick"
                 title="整组加入今日顺序" aria-label={`整组加入今日顺序：${group.title}`}
-                onClick={()=>{if(schedule(group.items))openEditor(null)}}>
+                onClick={()=>{if(schedule(groupItems))openEditor(null)}}>
                  <ArrowRight size={16} aria-hidden="true"/>
                </button>
               </div>
-            </li>}
-            {group.items.map(activity=>{
-              const splitting=editor?.kind==='split'&&editor.id===activity.id
-              const renaming=editor?.kind==='rename'&&editor.id===activity.id
-              return <Fragment key={activity.id}>
-            <li className={group.title?'activity-planner-split-child':undefined}>
+            </li>:<li className={hasChildren?'activity-planner-split-heading':undefined} style={indent}>
             <div className="activity-planner-name">
-              <input type="checkbox" aria-label={`选择活动：${activity.title}`} checked={mergeIds.includes(activity.id)}
-                onChange={event=>selectCandidates([activity.id],event.target.checked)}/>
+              <input type="checkbox" aria-label={`${hasChildren?'选择整组活动':'选择活动'}：${activity.title}`}
+                checked={selectedCount===groupIds.length}
+                ref={input=>{if(input)input.indeterminate=selectedCount>0&&selectedCount<groupIds.length}}
+                onChange={event=>selectCandidates(groupIds,event.target.checked)}/>
               {renaming?<form ref={backlogRename} className="activity-backlog-rename" onSubmit={saveEdit}>
                 <div className="activity-title-line">
                   <input className="activity-inline-title" aria-label="编辑待整理活动名称" required autoFocus
@@ -560,7 +579,11 @@ function ActivityPlanner({capacity,activityPlan}) {
               </div>}
             </div>
             <div className="activity-planner-actions activity-planner-item-actions">
-              {activity.parts?.length>=2?<MergeAction activity={activity} onUnmerge={startUnmerge}/>:
+              {hasChildren?<button type="button" className="icon-btn" title="添加子活动" aria-label={`向 ${activity.title} 添加子活动`}
+                aria-expanded={addingToGroup} onClick={()=>openEditor(addingToGroup?null:{
+                  kind:'split',parent:{id:activity.id,title:activity.title},outlineParentId:activity.id,text:'',
+                })}><Plus size={14} aria-hidden="true"/></button>:
+                activity.parts?.length>=2?<MergeAction activity={activity} onUnmerge={startUnmerge}/>:
                 <button type="button" className="icon-btn" title="拆分" aria-label={`拆分 ${activity.title}`}
                  aria-expanded={splitting} aria-controls={splitting?'activity-inline-split':undefined}
                  onClick={()=>openEditor(splitting?null:{kind:'split',id:activity.id,text:''})}><GitFork size={16} style={{transform:'rotate(180deg)'}} aria-hidden="true"/></button>}
@@ -568,13 +591,12 @@ function ActivityPlanner({capacity,activityPlan}) {
                 aria-label={`取消编辑：${activity.title}`} onClick={()=>openEditor(null)}>
                 <X size={16} aria-hidden="true"/>
               </button>}
-              <button type="button" className="icon-btn activity-planner-pick" title="选入今日" aria-label={`选入今日：${activity.title}`}
-                onClick={()=>schedule([activity])}><ArrowRight size={17} aria-hidden="true"/></button>
+              <button type="button" className="icon-btn activity-planner-pick" title={hasChildren?'整组加入今日顺序':'选入今日'}
+                aria-label={`${hasChildren?'整组加入今日顺序':'选入今日'}：${activity.title}`}
+                onClick={()=>{if(schedule(groupItems)&&hasChildren)openEditor(null)}}><ArrowRight size={17} aria-hidden="true"/></button>
             </div>
-            </li>
-            {splitting&&splitEditor}
-            </Fragment>})}
-            {addingToGroup&&splitEditor}
+            </li>}
+            {index===splitEndIndex&&splitEditor}
           </Fragment>})}
         </ul> : <p className="activity-planner-empty">暂无待整理的活动</p>}
         {candidates.length>0&&<div className="activity-planner-actions">
