@@ -39,6 +39,9 @@ function checkActivities(items, selected, seen) {
 
 function budgetValid(budget) {
   return object(budget)&&Array.isArray(budget.hours)&&budget.hours.every(hour=>natural(hour)&&hour<24)&&
+    (budget.halfHours===undefined||Array.isArray(budget.halfHours)&&
+      budget.halfHours.every(hour=>natural(hour)&&hour<24&&!budget.hours.includes(hour))&&
+      new Set(budget.halfHours).size===budget.halfHours.length)&&
     new Set(budget.hours).size===budget.hours.length&&Number.isInteger(budget.pace)&&budget.pace>=10&&budget.pace<=20&&
     typeof budget.reservePlanning==='boolean'
 }

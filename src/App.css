@@ -911,6 +911,8 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .pomodoro-budget .timeline-gap:last-child{border-right:0}
 .pomodoro-budget .timeline-gap[aria-pressed="true"]{background:#174941}
 .pomodoro-budget .timeline-gap[aria-pressed="true"]:hover{background:#226257}
+.pomodoro-budget .timeline-gap[aria-pressed="mixed"]{background:repeating-linear-gradient(135deg,#174941 0 4px,transparent 4px 8px)}
+.pomodoro-budget .timeline-gap[aria-pressed="mixed"]:hover{background:repeating-linear-gradient(135deg,#226257 0 4px,transparent 4px 8px)}
 .pomodoro-budget-fields{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid #27334a}
 .pomodoro-budget-fields .pomodoro-budget-pace,.pomodoro-budget-fields .pomodoro-budget-option{font-size:12px;line-height:1.35}
 .pomodoro-budget-pace{display:grid;grid-template-columns:auto minmax(64px,1fr) 3ch;align-items:center;gap:10px;flex:0 1 340px;max-width:100%;min-height:32px;margin:0}

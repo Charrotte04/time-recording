@@ -3,7 +3,7 @@ import {flushSync} from 'react-dom'
 import {ArrowDown,ArrowRight,ArrowUp,Check,CornerUpLeft,Flag,GitFork,IndentDecrease,IndentIncrease,Info,ListOrdered,Plus,Trash2,X} from 'lucide-react'
 import ActivityDetails from './ActivityDetails.jsx'
 import PomodoroBudget from './PomodoroBudget.jsx'
-import {estimatePomodoroBudget} from './pomodoroBudget.js'
+import {estimatePomodoroBudget,selectedBudgetHours} from './pomodoroBudget.js'
 import {activitiesForDate,emptyBudget,patchPlanningDay,updateActivityGroup,updatePlannedActivities} from './activityPlanning.js'
 import {combineActivities,completedMergeSlots,KEEP_MERGED,restoreMergedActivities,splitSource} from './activityMerge.js'
 import {parseBulkActivities} from './activityBulk.js'
@@ -264,7 +264,7 @@ function MergeAction({activity,onUnmerge}) {
 
 export default function DailyActivityPlanning({completed, activityPlan}) {
   const {budget,updateDay}=activityPlan
-  const capacity = budget.hours.length ? estimatePomodoroBudget(budget).available : null
+  const capacity = selectedBudgetHours(budget)>0 ? estimatePomodoroBudget(budget).available : null
   return <>
     <PomodoroBudget completed={completed} budget={budget} onBudgetChange={next=>updateDay({budget:next})}/>
     <ActivityPlanner capacity={capacity} activityPlan={activityPlan}/>

@@ -1,4 +1,4 @@
-import {estimatePomodoroBudget} from './pomodoroBudget.js'
+import {estimatePomodoroBudget,selectedBudgetHours} from './pomodoroBudget.js'
 import {emptyBudget} from './activityPlanning.js'
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react'
 import {BookOpen,BriefcaseBusiness,Check,ChevronDown,ClipboardList,createLucideIcon,Maximize,Minimize,RotateCcw,X} from 'lucide-react'
@@ -144,6 +144,7 @@ export function PomodoroMetric({date,today,history,budget=emptyBudget}){
  const {timer}=useSyncExternalStore(pomodoroStore.subscribe,pomodoroStore.getSnapshot)
  const count=history?.byDate[date]??0
  const available=estimatePomodoroBudget(budget).available
+ const hasEstimate=selectedBudgetHours(budget)>0
  const attempts=open?listPomodoroAttempts(history?.archive,date,timer.pendingFocus):[]
  const withoutTime=Math.max(0,count-attempts.reduce((sum,attempt)=>sum+(attempt.status==='confirmed'?(attempt.units??1):0),0))
 
@@ -153,7 +154,7 @@ export function PomodoroMetric({date,today,history,budget=emptyBudget}){
    <span><Tomato size={17} aria-hidden="true"/>{date===today?'今日番茄':'当日番茄'}</span>
    <div className="pomodoro-metric-today" aria-live="polite">
     <strong>{!history?'—':<><span className="pomodoro-metric-count">{count}</span> 个</>}</strong>
-    <small className="pomodoro-metric-budget" aria-label={budget.hours.length>0?`计划容量 ${available} 个番茄`:undefined}>/ {budget.hours.length>0?available:'待估计'}</small>
+    <small className="pomodoro-metric-budget" aria-label={hasEstimate?`计划容量 ${available} 个番茄`:undefined}>/ {hasEstimate?available:'待估计'}</small>
    </div>
    <small>{history?<>总共累计 <b className="pomodoro-metric-count">{history.total}</b> 个</>:'累计暂不可用'}</small>
   </button>
