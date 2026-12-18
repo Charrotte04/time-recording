@@ -443,7 +443,7 @@ export default function PomodoroTimer({available,categories,recordFocus,plannedT
   const offset=Math.floor(elapsed/TAB_GOAL_STEP_MS)%loop.length
   tabPhase=[...loop.slice(offset),...loop.slice(0,offset)].join('').trimEnd()
  }
- const tabStatus=running?`${clock} · ${tabPhase}`:pending?`${confirmClock} · 待确认`:null
+ const tabStatus=running?`${clock} ${timer.phase==='focus'?'🍅':'🔵'} ${tabPhase}`:pending?`${confirmClock} 🔴 待确认`:null
  useEffect(()=>{
   if(!tabStatus)return
   const previous=document.title

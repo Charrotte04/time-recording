@@ -14,6 +14,10 @@ const dateKey = value => /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date
 const group = value => object(value)&&id(value.id)&&title(value.title)&&
   (value.note===undefined||typeof value.note==='string'&&value.note.length<=2000)
 const optionalGroup = value => value==null||group(value)
+const roundValid = round => object(round)&&['estimate','explore'].includes(round.kind)&&
+  Number.isInteger(round.estimate)&&round.estimate>=1&&round.estimate<=7&&
+  Array.isArray(round.marks)&&round.marks.every(slot=>natural(slot)&&slot<round.estimate)&&
+  new Set(round.marks).size===round.marks.length
 
 function checkActivities(items, selected, seen) {
   if (!Array.isArray(items)) throw new Error('活动规划格式无效。')
@@ -24,6 +28,10 @@ function checkActivities(items, selected, seen) {
         (item.marks!==undefined&&(!Array.isArray(item.marks)||
           item.marks.some(slot=>!natural(slot)||slot>=item.estimate)||new Set(item.marks).size!==item.marks.length))||
         (item.extra!==undefined&&!natural(item.extra))||
+        (item.exploratory!==undefined&&typeof item.exploratory!=='boolean')||
+        (item.estimateRounds!==undefined&&(!Array.isArray(item.estimateRounds)||
+          !item.estimateRounds.every(roundValid)||
+          item.estimateRounds.filter(round=>round.kind==='estimate').length+(item.exploratory?0:1)>3))||
         (item.done!==undefined&&typeof item.done!=='boolean')||
         (item.note!==undefined&&(typeof item.note!=='string'||item.note.length>2000))||
         (item.parts!==undefined&&(!Array.isArray(item.parts)||!item.parts.every(title)))||

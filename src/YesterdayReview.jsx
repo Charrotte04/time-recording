@@ -3,6 +3,7 @@ import {outlineRows,totalPlannedPomodoros} from './activityOutline.js'
 import {Check, X} from 'lucide-react'
 import {summarizeDailyTodos} from './ActivityPlanner.jsx'
 import {moodEmoji} from './pomodoro.js'
+import {activityPomodoroRounds,completedActivityEstimate,totalActivityEstimate} from './activityPomodoros.js'
 
 export const reviewNumber = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1})
 
@@ -25,8 +26,8 @@ export default function DayReview({date,day,quickTodos,completed,title='昨日�
   const renderActivities = (parentId,label) => (
     <ol className="yesterday-review-list yesterday-review-outline" aria-label={label}>
       {childrenByParent.get(parentId).map(({activity,depth,hasChildren,done})=>{
-        const marked = Array.from({length:activity.estimate??0},(_,slot)=>activity.marks?.includes(slot)??false)
-        const withinPlan = marked.filter(Boolean).length
+        const rounds=activityPomodoroRounds(activity)
+        const withinPlan = completedActivityEstimate(activity)
         const extra = activity.extra??0
         const status = done?'已完成':withinPlan+extra>0?'部分完成':'未开始'
         return <li key={activity.id} className={hasChildren?'yesterday-review-group':undefined}>
@@ -39,8 +40,12 @@ export default function DayReview({date,day,quickTodos,completed,title='昨日�
               {activity.parts?.length>0&&<small>{activity.parts.join(' · ')}</small>}
             </div>
             {(!hasChildren||withinPlan+extra>0)&&<div className="yesterday-review-marks" role="img"
-              aria-label={`${status}，完成 ${withinPlan+extra} 个，计划 ${activity.estimate} 个`}>
-              {marked.map((done,slot)=><span key={slot} className={done?'is-done':''}>{done&&<X size={9} aria-hidden="true"/>}</span>)}
+              aria-label={`${status}，完成 ${withinPlan+extra} 个，计划 ${totalActivityEstimate(activity)} 个`}>
+              {rounds.flatMap(round=>Array.from({length:round.estimate},(_,slot)=>{
+                const marked=round.marks.includes(slot)
+                return <span key={`${round.index}-${slot}`} data-round={round.color} title={round.label}
+                  className={marked?'is-done':''}>{marked&&<X size={9} aria-hidden="true"/>}</span>
+              }))}
               {Array.from({length:extra},(_,slot)=><span key={`extra-${slot}`} className="is-extra"><X size={9} aria-hidden="true"/></span>)}
             </div>}
           </div>

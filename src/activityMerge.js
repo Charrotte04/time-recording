@@ -1,3 +1,5 @@
+import {activityPomodoroRounds,updateRoundMarks} from './activityPomodoros.js'
+
 export const KEEP_MERGED = 'keep-merged'
 
 export function splitSource(activity) {
@@ -20,7 +22,8 @@ export function combineActivities(activity, sources) {
 
 export function completedMergeSlots(activity) {
   return [
-    ...(activity.marks??[]).map(slot=>({slot})),
+    ...activityPomodoroRounds(activity).flatMap(round=>round.marks.map(slot=>
+      round.index?{round:round.index,slot}:{slot})),
     ...Array.from({length:activity.extra??0},()=>({extra:true})),
   ]
 }
@@ -44,13 +47,17 @@ export function restoreMergedActivities(activity, sources, assignments) {
   const restored = sources.map(source=>{
     let remaining = allocated.get(source.id)??0
     if (remaining===0) return source
-    const marks = new Set(source.marks??[])
-    for (let slot=0; slot<source.estimate&&remaining>0; slot++) {
-      if (marks.has(slot)) continue
-      marks.add(slot)
-      remaining--
+    let updated=source
+    for(const round of activityPomodoroRounds(source)){
+      const marks=new Set(round.marks)
+      for(let slot=0;slot<round.estimate&&remaining>0;slot++){
+        if(marks.has(slot))continue
+        marks.add(slot)
+        remaining--
+      }
+      updated={...updated,...updateRoundMarks(updated,round.index,[...marks])}
     }
-    return {...source,selected:true,marks:[...marks],extra:(source.extra??0)+remaining}
+    return {...updated,selected:true,extra:(source.extra??0)+remaining}
   })
 
   if (kept.length===0) return restored
@@ -61,7 +68,10 @@ export function restoreMergedActivities(activity, sources, assignments) {
     selected:true,
     retainedMerge:true,
     ...(splitFrom?{splitFrom}:{}),
-    marks:kept.filter(slot=>!slot.extra).map(slot=>slot.slot),
+    marks:kept.filter(slot=>!slot.extra&&!slot.round).map(slot=>slot.slot),
+    ...(activity.estimateRounds?{estimateRounds:activity.estimateRounds.map((round,index)=>({
+      ...round,marks:kept.filter(slot=>slot.round===index+1).map(slot=>slot.slot),
+    }))}:{}),
     extra:kept.filter(slot=>slot.extra).length,
   }]
 }

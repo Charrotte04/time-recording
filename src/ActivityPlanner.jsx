@@ -1,6 +1,6 @@
 import {Fragment,useEffect,useRef,useState} from 'react'
 import {flushSync} from 'react-dom'
-import {ArrowDown,ArrowRight,ArrowUp,Check,CornerUpLeft,Flag,GitFork,IndentDecrease,IndentIncrease,Info,ListOrdered,Plus,Trash2,X} from 'lucide-react'
+import {ArrowDown,ArrowRight,ArrowUp,Check,Compass,CornerUpLeft,Flag,GitFork,IndentDecrease,IndentIncrease,Info,ListOrdered,Plus,Trash2,X} from 'lucide-react'
 import ActivityDetails from './ActivityDetails.jsx'
 import PomodoroBudget from './PomodoroBudget.jsx'
 import {estimatePomodoroBudget,selectedBudgetHours} from './pomodoroBudget.js'
@@ -8,6 +8,7 @@ import {activitiesForDate,emptyBudget,patchPlanningDay,updateActivityGroup,updat
 import {combineActivities,completedMergeSlots,KEEP_MERGED,restoreMergedActivities,splitSource} from './activityMerge.js'
 import {parseBulkActivities} from './activityBulk.js'
 import {moveOutlineRow,outlineRows,resetActivityProgress,returnOutlineRow,totalPlannedPomodoros} from './activityOutline.js'
+import {activityPomodoroRounds,completedActivityEstimate,totalActivityEstimate,updateRoundMarks} from './activityPomodoros.js'
 
 const newActivity = (title, estimate = 1, selected = false) => ({
   id: crypto.randomUUID(), title, estimate, selected,
@@ -45,14 +46,17 @@ export function useDailyActivities(date,planning,onPlanningChange) {
   }
 }
 
-function PomodoroCountPicker({label,value,onChange,groupBudget=false}) {
+function PomodoroCountPicker({label,value,onChange,groupBudget=false,exploratory,onToggleExploration,locked=false}) {
   const options = groupBudget?Array.from({length:49},(_,count)=>count):
     Array.from({length:7},(_,index)=>index+1)
   if (groupBudget&&value>48) options.push(value)
 
-  return <div className="activity-planner-estimate">
-    <span className="activity-planner-tomato" aria-hidden="true"/>
-    <select aria-label={label} value={value??''} onChange={event=>onChange(event.target.value)}>
+  return <div className={`activity-planner-estimate${exploratory?' is-exploratory':''}`}>
+    {onToggleExploration?<button type="button" className="activity-estimate-mode" aria-pressed={Boolean(exploratory)}
+      aria-label={`${label}：探索性番茄`} title={exploratory?'探索性番茄 · 点击切换为常规预估':'点击切换为探索性番茄'}
+      disabled={locked} onClick={onToggleExploration}><Compass size={12}/></button>:
+      <span className="activity-planner-tomato" aria-hidden="true"/>}
+    <select aria-label={label} value={value??''} disabled={locked} onChange={event=>onChange(event.target.value)}>
       {groupBudget&&<option value="">—</option>}
       {options.map(count=><option key={count} value={count}>{count}</option>)}
     </select>
@@ -72,7 +76,9 @@ function ActivityEstimate({activity,onChange,isBudget=false}) {
   }
 
   return <PomodoroCountPicker label={`${activity.title}的番茄${isBudget?'预算':'预估'}`}
-    value={activity.estimate} onChange={value=>changeEstimate(Number(value))}/>
+    value={activity.estimate} onChange={value=>changeEstimate(Number(value))}
+    exploratory={activity.exploratory} locked={Boolean(activity.estimateRounds?.length)}
+    onToggleExploration={!isBudget?()=>onChange(activity.id,{exploratory:!activity.exploratory}):undefined}/>
 }
 
 export function PlannedTodos({activityPlan, planning = false, editingStructure = false,
@@ -81,11 +87,15 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
   const rows = outlineRows(activities)
   const [detailId,setDetailId] = useState(null)
   const [inlineDraft,setInlineDraft] = useState(null)
+  const [estimateDraft,setEstimateDraft] = useState(null)
+  const estimateDialog=useRef(null)
   const inlineTitle = useRef(null)
   const inlineDetails = useRef(null)
   const detailDialog = useRef(null)
   const detailActivity = rows.find(({activity})=>activity.id===detailId)?.activity
   const inlineActivity = rows.find(({activity})=>activity.id===inlineDraft?.id)?.activity
+  const estimateActivity = rows.find(({activity})=>activity.id===estimateDraft?.id)?.activity
+  const formalRounds = estimateActivity?activityPomodoroRounds(estimateActivity).filter(round=>round.kind==='estimate').length:0
   let order = 0
   const update = (id, patch) => {
     const splitGroup=rows.find(({activity})=>activity.id===id)?.activity.splitGroup
@@ -133,11 +143,31 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
       return activity
     }))
   }
-  const mark = (activity, slot) => {
-    const marks = activity.marks ?? []
-    update(activity.id,{marks:marks.includes(slot)?marks.filter(value=>value!==slot):[...marks,slot]})
+  const mark = (activity, round, slot) => {
+    const marks = round.marks
+    update(activity.id,updateRoundMarks(activity,round.index,marks.includes(slot)?marks.filter(value=>value!==slot):[...marks,slot]))
   }
 
+  const addExploration = activity=>{
+    const rounds=activity.estimateRounds??[]
+    const last=rounds.at(-1)
+    const next=last?.kind==='explore'&&last.estimate<7?
+      [...rounds.slice(0,-1),{...last,estimate:last.estimate+1}]:
+      [...rounds,{kind:'explore',estimate:1,marks:[]}]
+    return update(activity.id,{estimateRounds:next})
+  }
+  const openEstimate = activity=>{
+    const number=activityPomodoroRounds(activity).filter(round=>round.kind==='estimate').length
+    if(number>=3)return addExploration(activity)
+    setEstimateDraft({id:activity.id,count:1})
+    estimateDialog.current.showModal()
+  }
+  const saveEstimate = event=>{
+    event.preventDefault()
+    if(!estimateActivity||formalRounds>=3)return
+    if(update(estimateActivity.id,{estimateRounds:[...(estimateActivity.estimateRounds??[]),
+      {kind:'estimate',estimate:estimateDraft.count,marks:[]}]}))estimateDialog.current.close()
+  }
 
   return <>
     <ol className={`activity-planner-list activity-planner-queue${planning?' has-estimate-column':''}`} aria-label="已安排的番茄活动">
@@ -151,6 +181,11 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
           ? <Flag size={13} className="activity-done-flag" aria-label="已完成"/>
           : depth>0?'-':isDone?null:++order
         const isEditing=planning&&inlineActivity?.id===activity.id
+        const rounds=activityPomodoroRounds(activity)
+        const estimates=rounds.filter(round=>round.kind==='estimate')
+        const explorationOnly=estimates.length===3
+        const canAddRound=explorationOnly?estimates.every(round=>round.marks.length===round.estimate):
+          completedActivityEstimate(activity)===totalActivityEstimate(activity)
         return <li key={activity.id}
           className={`${classes}${isDone?' activity-task-done':''}`}
           style={{'--activity-indent':`${depth*14}px`}}>
@@ -192,23 +227,26 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
             {activity.retainedMerge&&<small>保留的合并记录</small>}
           </div>
         </div>
-        {!planning&&(!hasChildren||Boolean(activity.marks?.length||activity.extra))&&<div className="planned-todo-marks" role="group" aria-label={`${activity.title}的番茄进度`}>
-          {Array.from({length:activity.estimate},(_,slot)=>{
-            const checked=activity.marks?.includes(slot)??false
-            return <button key={slot} type="button" aria-label={`${activity.title}：番茄 ${slot+1}`}
-              title={`番茄 ${slot+1}`} aria-pressed={checked} disabled={activity.retainedMerge} onClick={()=>mark(activity,slot)}>
+        {!planning&&(!hasChildren||Boolean(completedActivityEstimate(activity)||activity.extra))&&<div className="planned-todo-marks" role="group" aria-label={`${activity.title}的番茄进度`}>
+          {rounds.flatMap(round=>Array.from({length:round.estimate},(_,slot)=>{
+            const checked=round.marks.includes(slot)
+            const label=round.index===0?`番茄 ${slot+1}`:`${round.label} · 番茄 ${slot+1}`
+            return <button key={`${round.index}-${slot}`} type="button" data-round={round.color}
+              aria-label={`${activity.title}：${label}`}
+              title={`${round.label} · 番茄 ${slot+1}`} aria-pressed={checked} disabled={activity.retainedMerge} onClick={()=>mark(activity,round,slot)}>
               {checked&&<X size={12} aria-hidden="true"/>}
             </button>
-          })}
+          }))}
           {Array.from({length:activity.extra??0},(_,slot)=><button key={`extra-${slot}`} type="button"
             className="planned-todo-extra" aria-pressed="true" disabled={activity.retainedMerge} title={`额外番茄 ${slot+1}`}
             aria-label={`${activity.title}：撤销额外番茄 ${slot+1}`}
             onClick={()=>update(activity.id,{extra:activity.extra-1})}>
             <X size={12} aria-hidden="true"/>
           </button>)}
-          {!row.done&&!activity.retainedMerge&&(activity.marks?.length??0)===activity.estimate&&<button type="button" className="planned-todo-add-extra"
-            title="记录额外番茄" aria-label={`${activity.title}：记录额外番茄`}
-            onClick={()=>update(activity.id,{extra:(activity.extra??0)+1})}>
+          {!row.done&&!activity.retainedMerge&&canAddRound&&<button type="button" className="planned-todo-add-extra"
+            title={explorationOnly?'添加探索性番茄':'重新预估'}
+            aria-label={`${activity.title}：${explorationOnly?'添加探索性番茄':'重新预估'}`}
+            onClick={()=>openEstimate(activity)}>
             <Plus size={12} aria-hidden="true"/>
           </button>}
         </div>}
@@ -242,6 +280,11 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
         </div>}
       </li>})}
     </ol>
+    {!planning&&rows.some(({activity})=>activity.exploratory||activity.estimateRounds?.length>0)&&
+      <div className="pomodoro-round-legend" aria-label="番茄方格颜色">
+        {[['#77bdaa','首次'],['#dba45a','二次'],['#a78bfa','三次'],['#76b8fa','探索']].map(([color,label])=>
+          <span key={label}><i style={{'--legend-color':color}} aria-hidden="true"/>{label}</span>)}
+      </div>}
     {!planning&&<dialog ref={detailDialog} className="modal activity-details-dialog" aria-label="活动详情"
       onClose={()=>setDetailId(null)}>
       <div className="modal-header">
@@ -250,6 +293,27 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
       </div>
       {detailActivity&&<ActivityDetails key={detailActivity.id} activity={detailActivity}
         onUpdate={patch=>update(detailActivity.id,patch)}/>}
+      {error&&<p className="form-error" role="alert">{error}</p>}
+    </dialog>}
+    {!planning&&<dialog ref={estimateDialog} className="modal activity-details-dialog" aria-label="重新预估"
+      onClose={()=>setEstimateDraft(null)}>
+      <div className="modal-header"><h2>{`第${['一','二','三'][formalRounds]??'三'}次预估`}</h2>
+        <button type="button" className="close" aria-label="关闭重新预估" onClick={()=>estimateDialog.current.close()}><X size={18}/></button>
+      </div>
+      {estimateActivity&&<form onSubmit={saveEstimate}>
+        <strong>{estimateActivity.title}</strong>
+        <label>接下来还需要几个番茄
+          <select value={estimateDraft.count} onChange={e=>setEstimateDraft({...estimateDraft,count:Number(e.target.value)})}>
+            {Array.from({length:7},(_,index)=>index+1).map(count=><option key={count} value={count}>{count}</option>)}
+          </select>
+        </label>
+        <div className="actions">
+          {formalRounds===0&&<button type="button" className="secondary" onClick={()=>{
+            if(addExploration(estimateActivity))estimateDialog.current.close()
+          }}>继续探索</button>}
+          <button type="submit" className="primary">添加预估</button>
+        </div>
+      </form>}
       {error&&<p className="form-error" role="alert">{error}</p>}
     </dialog>}
     {error&&<p className="form-error" role="alert">{error}</p>}

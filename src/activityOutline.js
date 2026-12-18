@@ -1,4 +1,5 @@
 import {splitSource} from './activityMerge.js'
+import {totalActivityEstimate} from './activityPomodoros.js'
 
 export function outlineRows(activities,scheduled=true) {
   const selected = activities.filter(activity=>activity.selected===scheduled)
@@ -41,7 +42,7 @@ export function outlineRows(activities,scheduled=true) {
       const children = row.hasChildren?visit(activity,depth+1):null
       row.allocated = children?.allocated??0
       row.done = activity.done??children?.allDone??false
-      allocated += children?.allocated??activity.estimate
+      allocated += children?.allocated??totalActivityEstimate(activity)
       allDone = allDone&&row.done
     })
     return {allocated,allDone}
@@ -80,7 +81,7 @@ export function returnedActivity({activity,parent},returnedIds) {
 }
 
 export function resetActivityProgress(activity,selected=false) {
-  const {marks:_marks,extra:_extra,done:_done,...rest}=activity
+  const {marks:_marks,extra:_extra,done:_done,estimateRounds:_rounds,exploratory:_exploratory,...rest}=activity
   return {...rest,estimate:1,selected,
     ...(activity.mergeSources?{mergeSources:activity.mergeSources.map(source=>resetActivityProgress(source,source.selected))}:{})}
 }
@@ -136,5 +137,5 @@ export function moveOutlineRow(activities,row,action) {
 
 export function totalPlannedPomodoros(activities) {
   return outlineRows(activities).reduce((total,{activity,hasChildren})=>
-    total+(hasChildren?0:activity.estimate),0)
+    total+(hasChildren?0:totalActivityEstimate(activity)),0)
 }

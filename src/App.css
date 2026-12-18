@@ -952,6 +952,8 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .activity-planner-tomato{width:7px;height:7px;border-radius:50%;background:currentColor}
 .activity-planner-estimate select{width:39px;margin:0;padding:4px 3px;border:0;background:transparent;color:#f2c2b9;color-scheme:dark;cursor:pointer;font-size:12px;font-variant-numeric:tabular-nums}
 .activity-planner-estimate option{background:#202b3d;color:#e8ecf5}
+.activity-estimate-mode{display:grid;place-items:center;flex:none;padding:0;border:0;background:transparent;color:#ff907e}
+.activity-planner-estimate.is-exploratory .activity-estimate-mode,.activity-planner-estimate.is-exploratory select{color:#8dc6ff}
 .activity-planner-editor{margin-top:16px;padding-top:12px;border-top:1px solid #27334a}
 .activity-planner-editor label{display:block}
 @media(max-width:390px){.activity-planner-list li{flex-wrap:wrap}}
@@ -977,7 +979,11 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .planned-todo-marks .planned-todo-extra[aria-pressed="true"]{background:#60441e;border-color:#dba45a;color:#ffe0a9}
 .planned-todo-marks .planned-todo-extra:is(:hover,:focus-visible){border-color:#ffe0a9}
 .planned-todo-marks .planned-todo-add-extra{border-style:dashed;color:#a3aec2}
-@media(max-width:440px){.todo-card .activity-planner-queue>li{grid-template-columns:minmax(0,1fr)}.planned-todo-marks{justify-content:flex-start}}
+@media(max-width:440px){
+  .todo-card .activity-planner-queue>li{grid-template-columns:minmax(0,1fr) fit-content(55%);align-items:start;column-gap:6px}
+  .todo-card .planned-todo-marks{min-width:0;justify-content:flex-end;gap:3px}
+  .todo-card .planned-todo-marks button{width:16px;height:16px;flex:none}
+}
 
 .todo-card .activity-planner-queue+.todo-quick{margin-top:10px}
 .todo-quick h3{margin:0 0 5px;font-size:11px;font-weight:600;color:#9aa6bd}
@@ -1027,6 +1033,15 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .yesterday-review-marks span{display:grid;place-items:center;width:11px;height:11px;border:1px solid #7585a1;border-radius:3px;color:#c9faee}
 .yesterday-review-marks .is-done{background:#24544d;border-color:#77bdaa}
 .yesterday-review-marks .is-extra{background:#60441e;border-color:#dba45a;color:#ffe0a9}
+:is(.planned-todo-marks,.yesterday-review-marks) [data-round="round-1"]{--round-border:#77bdaa;--round-fill:#24544d;--round-ink:#c9faee}
+:is(.planned-todo-marks,.yesterday-review-marks) [data-round="round-2"]{--round-border:#dba45a;--round-fill:#60441e;--round-ink:#ffe0a9}
+:is(.planned-todo-marks,.yesterday-review-marks) [data-round="round-3"]{--round-border:#a78bfa;--round-fill:#4c3971;--round-ink:#e4d5ff}
+:is(.planned-todo-marks,.yesterday-review-marks) [data-round="explore"]{--round-border:#76b8fa;--round-fill:#244b75;--round-ink:#d3e9ff}
+:is(.planned-todo-marks,.yesterday-review-marks) [data-round]{border-color:var(--round-border);color:var(--round-ink)}
+:is(.planned-todo-marks,.yesterday-review-marks) [data-round]:is([aria-pressed="true"],.is-done){background:var(--round-fill);border-color:var(--round-border)}
+.pomodoro-round-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0 0;color:#91a0b9;font-size:10px}
+.pomodoro-round-legend span{display:inline-flex;align-items:center;gap:4px}
+.pomodoro-round-legend i{width:8px;height:8px;border-radius:2px;border:1px solid var(--legend-color)}
 .yesterday-review-quick{margin-top:8px;padding:6px 8px 2px;border-radius:7px;background:#101929}
 .yesterday-review-quick h4,.yesterday-review-empty{color:#9aa8c0;font-size:11px}
 .yesterday-review-quick h4{margin:0;font-weight:600}
