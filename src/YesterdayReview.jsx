@@ -2,13 +2,15 @@ import {useId} from 'react'
 import {outlineRows,totalPlannedPomodoros} from './activityOutline.js'
 import {Check, X} from 'lucide-react'
 import {summarizeDailyTodos} from './ActivityPlanner.jsx'
+import {moodEmoji} from './pomodoro.js'
 
 export const reviewNumber = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1})
 
 export function ReviewRatings({ratings,compact=false}) {
+  const mood=ratings?.mood==null?null:reviewNumber.format(ratings.mood)
   return <dl className={`review-ratings${compact?' review-daily-ratings':''}`}>
     <div><dt aria-label="平均电量"><span aria-hidden="true">🔋</span>{!compact&&' 电量'}</dt><dd>{ratings?.energy==null?'—':reviewNumber.format(ratings.energy)}</dd></div>
-    <div><dt aria-label="平均愉悦值"><span aria-hidden="true">😊</span>{!compact&&' 愉悦值'}</dt><dd>{ratings?.mood==null?'—':reviewNumber.format(ratings.mood)}</dd></div>
+    <div><dt aria-label="平均愉悦值"><span aria-hidden="true">{moodEmoji(mood===null?null:Number(mood))}</span>{!compact&&' 愉悦值'}</dt><dd>{mood??'—'}</dd></div>
   </dl>
 }
 

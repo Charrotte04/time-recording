@@ -17,6 +17,12 @@ export const POMODORO_GOAL_OUTCOMES={
 }
 export const POMODORO_GOAL_NOTE_LIMIT=160
 export const POMODORO_STATE_LEVELS=10
+export function moodEmoji(score){
+ if(!Number.isFinite(score))return '😊'
+ if(score<3)return '😰'
+ if(score<7)return '🙂'
+ return '🥳'
+}
 const FOCUS_ROUNDS_FOR_LONG_BREAK=4
 const FOCUS_STREAK_GAP_MS=10*60_000
 const MIN_ABANDONED_FOCUS_MS=3*60_000

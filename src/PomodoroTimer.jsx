@@ -2,7 +2,7 @@ import {estimatePomodoroBudget,selectedBudgetHours} from './pomodoroBudget.js'
 import {emptyBudget} from './activityPlanning.js'
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react'
 import {BookOpen,BriefcaseBusiness,Check,ChevronDown,ClipboardList,createLucideIcon,Maximize,Minimize,RotateCcw,X} from 'lucide-react'
-import {hasFocusState,readPomodoroHistory,summarizePomodoroHistory,listPomodoroAttempts,POMODORO_CONFIRM_MS,POMODORO_GOAL_LIMIT,POMODORO_STATE_LEVELS,POMODORO_HISTORY_PREFIX,POMODORO_PHASES,pomodoroRemaining,pomodoroRoundCount,pomodoroStreakExpiresAt,toggleFocusState} from './pomodoro.js'
+import {hasFocusState,moodEmoji,readPomodoroHistory,summarizePomodoroHistory,listPomodoroAttempts,POMODORO_CONFIRM_MS,POMODORO_GOAL_LIMIT,POMODORO_STATE_LEVELS,POMODORO_HISTORY_PREFIX,POMODORO_PHASES,pomodoroRemaining,pomodoroRoundCount,pomodoroStreakExpiresAt,toggleFocusState} from './pomodoro.js'
 import {duePomodoroCue,POMODORO_SOUND_GRACE_MS,POMODORO_WARNING_BEATS_MS} from './pomodoroAudio.js'
 import {createPomodoroStore,POMODORO_HISTORY_EVENT} from './pomodoroStore.js'
 import {isUncategorized,workCategory} from './categories.js'
@@ -108,7 +108,7 @@ function FocusState({value,onChange,label:heading}){
  return <section className="pomodoro-state" aria-label={heading}>
   <h3>{heading}</h3>
   {focusStateMetrics.map(({key,label,icon,descriptions})=><div className={`pomodoro-state-row is-${key}`} key={key}>
-   <span aria-hidden="true">{icon}</span>
+   <span aria-hidden="true">{key==='mood'?moodEmoji(value?.mood):icon}</span>
    <div className="pomodoro-state-levels" role="group" aria-label={label}>
     {descriptions.map((description,index)=>{
      const level=index+1
@@ -133,7 +133,7 @@ function FocusStateSummary({value,label,compact=false}){
  return <span className="pomodoro-history-rating" role="group" aria-label={label} title={compact?label:undefined}>
   {!compact&&<span>{label}</span>}
   {focusStateMetrics.filter(({key})=>value[key]).map(({key,icon,label:metric})=>
-   <span key={key} aria-label={`${metric} ${value[key]}`} role="img"><span aria-hidden="true">{icon}</span>{value[key]}</span>)}
+   <span key={key} aria-label={`${metric} ${value[key]}`} role="img"><span aria-hidden="true">{key==='mood'?moodEmoji(value.mood):icon}</span>{value[key]}</span>)}
  </span>
 }
 
