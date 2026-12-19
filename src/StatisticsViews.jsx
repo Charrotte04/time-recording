@@ -8,7 +8,7 @@ import {dailyResearchDetails,shiftDay} from './rewards.js'
 import {summarizePomodoroRatings} from './pomodoro.js'
 import DayReview,{ReviewRatings,reviewNumber} from './YesterdayReview.jsx'
 
-const views = [['charts','统计图表'],['weekly','每周回顾']]
+const views = [['charts','统计图表'],['weekly','每周回顾'],['rewards','心愿奖励']]
 
 function formatWorkTime(duration) {
   const minutes = Math.round(duration)
@@ -70,7 +70,7 @@ function WeeklySummary({elapsed,pomodoros,ratings,history,records,categories,pla
   </section>
 }
 
-export default function StatisticsViews({today,planning,todos,pomodoroHistory,records,categories,children}) {
+export default function StatisticsViews({today,planning,todos,pomodoroHistory,records,categories,rewardsPanel,children}) {
   const id = useId()
   const [active,setActive] = useState('charts')
   const [selectedWeek,setSelectedWeek] = useState(null)
@@ -87,8 +87,8 @@ export default function StatisticsViews({today,planning,todos,pomodoroHistory,re
   function handleTabKey(event,index) {
     let next
     switch(event.key) {
-      case 'ArrowLeft':
-      case 'ArrowRight': next = 1-index; break
+      case 'ArrowLeft': next = (index+views.length-1)%views.length; break
+      case 'ArrowRight': next = (index+1)%views.length; break
       case 'Home': next = 0; break
       case 'End': next = views.length-1; break
       default: return
@@ -138,6 +138,9 @@ export default function StatisticsViews({today,planning,todos,pomodoroHistory,re
           })}
         </div>
       </>}
+    </div>
+    <div role="tabpanel" id={`${id}-rewards-panel`} aria-labelledby={`${id}-rewards-tab`} hidden={active!=='rewards'}>
+      {active==='rewards'&&rewardsPanel}
     </div>
   </>
 }

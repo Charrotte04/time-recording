@@ -2,6 +2,11 @@ import {activityPomodoroRounds,updateRoundMarks} from './activityPomodoros.js'
 
 export const KEEP_MERGED = 'keep-merged'
 
+export function incrementalTaskIds(activity) {
+  return [...new Set([...(activity.incrementalTaskIds??[]),
+    ...(activity.mergeSources??[]).flatMap(incrementalTaskIds)])]
+}
+
 export function splitSource(activity) {
   if (activity.splitFrom!==undefined) return activity.splitFrom??undefined
   const sources = activity.mergeSources??[]
@@ -12,10 +17,12 @@ export function splitSource(activity) {
 
 export function combineActivities(activity, sources) {
   const splitFrom = splitSource({mergeSources:sources})
+  const taskIds=[...new Set(sources.flatMap(incrementalTaskIds))]
   return {
     ...activity,
     parts: sources.flatMap(source=>source.parts??[source.title]),
     mergeSources: sources,
+    ...(taskIds.length?{incrementalTaskIds:taskIds}:{}),
     ...(splitFrom?{splitFrom}:{}),
   }
 }

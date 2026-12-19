@@ -1,14 +1,16 @@
 import {Fragment,useEffect,useRef,useState} from 'react'
 import {flushSync} from 'react-dom'
-import {ArrowDown,ArrowRight,ArrowUp,Check,Compass,CornerUpLeft,Flag,GitFork,IndentDecrease,IndentIncrease,Info,ListOrdered,Plus,Trash2,X} from 'lucide-react'
+import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,ChevronRight,Compass,CornerUpLeft,Flag,FolderOpen,GitFork,IndentDecrease,IndentIncrease,Info,ListOrdered,Plus,Trash2,X} from 'lucide-react'
 import ActivityDetails from './ActivityDetails.jsx'
 import PomodoroBudget from './PomodoroBudget.jsx'
 import {estimatePomodoroBudget,selectedBudgetHours} from './pomodoroBudget.js'
-import {activitiesForDate,emptyBudget,patchPlanningDay,updateActivityGroup,updatePlannedActivities} from './activityPlanning.js'
-import {combineActivities,completedMergeSlots,KEEP_MERGED,restoreMergedActivities,splitSource} from './activityMerge.js'
+import {activitiesForDate,emptyBudget,emptyPlanning,patchPlanningDay,updateActivityGroup,updatePlannedActivities} from './activityPlanning.js'
+import {combineActivities,completedMergeSlots,incrementalTaskIds,KEEP_MERGED,restoreMergedActivities,splitSource} from './activityMerge.js'
 import {parseBulkActivities} from './activityBulk.js'
-import {moveOutlineRow,outlineRows,resetActivityProgress,returnOutlineRow,totalPlannedPomodoros} from './activityOutline.js'
+import {isProjectActivity,moveOutlineRow,outlineRows,outlineBudgetKey,plannedOutlineBudgets,resolvedGroupBudgets,resetActivityProgress,returnOutlineRow,totalPlannedPomodoros} from './activityOutline.js'
 import {activityPomodoroRounds,completedActivityEstimate,totalActivityEstimate,updateRoundMarks} from './activityPomodoros.js'
+import {ProjectTaskPicker} from './IncrementalActivities.jsx'
+import {incrementalRounds as planningGuideRounds} from './incrementalActivities.js'
 
 const newActivity = (title, estimate = 1, selected = false) => ({
   id: crypto.randomUUID(), title, estimate, selected,
@@ -37,33 +39,46 @@ export function useDailyActivities(date,planning,onPlanningChange) {
     }
   }
   return {
-    activities,savePlanning,error:error?.date===date?error.message:'',
+    activities,savePlanning,planning:planning??emptyPlanning,date,error:error?.date===date?error.message:'',
     commit:next=>savePlanning(updatePlannedActivities(planning,date,next)),
     updateGroup:(id,patch)=>savePlanning(updateActivityGroup(planning,id,patch)),
     budget:day?.budget??emptyBudget,
-    groupBudgets:day?.groupBudgets??{},
+    groupBudgets:resolvedGroupBudgets(outlineRows(activities),day?.groupBudgets),
     updateDay:patch=>onPlanningChange(patchPlanningDay(planning,date,patch)),
   }
 }
 
-function PomodoroCountPicker({label,value,onChange,groupBudget=false,exploratory,onToggleExploration,locked=false}) {
-  const options = groupBudget?Array.from({length:49},(_,count)=>count):
-    Array.from({length:7},(_,index)=>index+1)
-  if (groupBudget&&value>48) options.push(value)
-
-  return <div className={`activity-planner-estimate${exploratory?' is-exploratory':''}`}>
+function PomodoroCountPicker({label,value,onChange,groupBudget=false,childTotal,exploratory,onToggleExploration,locked=false}) {
+  const [draft,setDraft]=useState(null)
+  const min=groupBudget?0:1
+  const max=groupBudget?Math.max(48,value??0):7
+  const current=draft??String(value)
+  const valid=/^\d+$/.test(current)&&Number.isSafeInteger(Number(current))&&Number(current)>=min&&Number(current)<=max
+  const tooltip=groupBudget?`整组预算：${value} 个番茄，子活动合计：${childTotal} 个。`:`输入 ${min}–${max} 个番茄`
+  const save=()=>{
+    if(draft===null)return
+    if(valid){
+      const next=String(Number(current))
+      if(next!==String(value))onChange(next)
+    }
+    setDraft(null)
+  }
+  return <div className={`activity-planner-estimate${groupBudget?' is-group-budget':''}${exploratory?' is-exploratory':''}`}>
     {onToggleExploration?<button type="button" className="activity-estimate-mode" aria-pressed={Boolean(exploratory)}
       aria-label={`${label}：探索性番茄`} title={exploratory?'探索性番茄 · 点击切换为常规预估':'点击切换为探索性番茄'}
-      disabled={locked} onClick={onToggleExploration}><Compass size={12}/></button>:
-      <span className="activity-planner-tomato" aria-hidden="true"/>}
-    <select aria-label={label} value={value??''} disabled={locked} onChange={event=>onChange(event.target.value)}>
-      {groupBudget&&<option value="">—</option>}
-      {options.map(count=><option key={count} value={count}>{count}</option>)}
-    </select>
+      disabled={locked} onClick={onToggleExploration}>{exploratory?<Compass size={12}/>:<span className="activity-estimate-dot" aria-hidden="true"/>}</button>:
+      null}
+    <input type="text" inputMode="numeric" aria-label={label} title={tooltip} aria-invalid={!valid&&draft!==null}
+      value={current} disabled={locked}
+      onFocus={event=>event.currentTarget.select()} onChange={event=>setDraft(event.target.value)} onBlur={save}
+      onKeyDown={event=>{
+        if(event.key==='Enter'){event.preventDefault();event.currentTarget.blur()}
+        if(event.key==='Escape'){event.preventDefault();setDraft(null)}
+      }}/>
   </div>
 }
 
-function ActivityEstimate({activity,onChange,isBudget=false}) {
+function ActivityEstimate({activity,onChange}) {
   const changeEstimate = estimate => {
     const previousMarks = activity.marks??[]
     const marks = previousMarks.filter(slot=>slot<estimate)
@@ -75,16 +90,22 @@ function ActivityEstimate({activity,onChange,isBudget=false}) {
     onChange(activity.id,{estimate,marks,extra})
   }
 
-  return <PomodoroCountPicker label={`${activity.title}的番茄${isBudget?'预算':'预估'}`}
+  return <PomodoroCountPicker label={`${activity.title}的番茄预估`}
     value={activity.estimate} onChange={value=>changeEstimate(Number(value))}
     exploratory={activity.exploratory} locked={Boolean(activity.estimateRounds?.length)}
-    onToggleExploration={!isBudget?()=>onChange(activity.id,{exploratory:!activity.exploratory}):undefined}/>
+    onToggleExploration={()=>onChange(activity.id,{exploratory:!activity.exploratory})}/>
 }
 
 export function PlannedTodos({activityPlan, planning = false, editingStructure = false,
   onUnmerge, onRemove, splitGroups, groupBudgets, onGroupBudgetChange}) {
   const {activities,commit,error} = activityPlan
   const rows = outlineRows(activities)
+  const [collapsed,setCollapsed]=useState([])
+  const {budgets:rowBudgets}=plannedOutlineBudgets(rows,groupBudgets)
+  const hidden=new Set()
+  if(planning)for(const row of rows){
+    if(row.parent&&(collapsed.includes(row.parent.id)||hidden.has(row.parent.id)))hidden.add(row.activity.id)
+  }
   const [detailId,setDetailId] = useState(null)
   const [inlineDraft,setInlineDraft] = useState(null)
   const [estimateDraft,setEstimateDraft] = useState(null)
@@ -171,16 +192,19 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
 
   return <>
     <ol className={`activity-planner-list activity-planner-queue${planning?' has-estimate-column':''}`} aria-label="已安排的番茄活动">
-      {rows.map(row=>{
+      {rows.filter(row=>!hidden.has(row.activity.id)).map(row=>{
         const {activity,parent,depth,hasChildren} = row
         const source = parent??splitSource(activity)
         const splitGroup = activity.splitGroup
-        const classes = [hasChildren&&'activity-outline-parent',depth>0&&'activity-outline-child',splitGroup&&'activity-outline-group'].filter(Boolean).join(' ')
+        const budget = rowBudgets.get(activity.id)
+        const budgetState=planning&&hasChildren&&(budget.children<budget.total?'is-budget-under':budget.children>budget.total?'is-budget-over':'')
+        const classes = [hasChildren&&'activity-outline-parent',depth>0&&'activity-outline-child',splitGroup&&'activity-outline-group',budgetState].filter(Boolean).join(' ')
         const isDone = !planning&&row.done
         const marker = isDone&&hasChildren
           ? <Flag size={13} className="activity-done-flag" aria-label="已完成"/>
-          : depth>0?'-':isDone?null:++order
+          : depth>0?(planning?(row.next?'├':'└'):'-'):isDone?null:++order
         const isEditing=planning&&inlineActivity?.id===activity.id
+        const returnLabel=!hasChildren&&isProjectActivity(activity)?'移除今日安排':hasChildren?'整组退回':'退回待整理'
         const rounds=activityPomodoroRounds(activity)
         const estimates=rounds.filter(round=>round.kind==='estimate')
         const explorationOnly=estimates.length===3
@@ -190,13 +214,19 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
           className={`${classes}${isDone?' activity-task-done':''}`}
           style={{'--activity-indent':`${depth*14}px`}}>
         <div className="activity-planner-name">
-          {planning&&(splitGroup?<PomodoroCountPicker label={`${activity.title}的番茄预算`}
-            value={groupBudgets?.[splitGroup.id]} onChange={value=>onGroupBudgetChange(splitGroup.id,value)} groupBudget/>:
+          {planning&&(hasChildren?<PomodoroCountPicker label={`${activity.title}的番茄预算`}
+            value={budget.total} childTotal={budget.children}
+            onChange={value=>onGroupBudgetChange(outlineBudgetKey(activity),value)} groupBudget/>:
             activity.retainedMerge?<span className="activity-estimate-placeholder" aria-hidden="true"/>:
-            <ActivityEstimate activity={activity} onChange={update} isBudget={hasChildren}/>)}
+            <ActivityEstimate activity={activity} onChange={update}/>)}
           <span className="activity-planner-order">{marker}</span>
           <div className="activity-title-content">
             <div className="activity-title-line" ref={isEditing?inlineTitle:undefined}>
+              {planning&&hasChildren&&<button type="button" className="icon-btn activity-outline-fold" aria-label={`${collapsed.includes(activity.id)?'展开':'收起'}子活动：${activity.title}`}
+                title={collapsed.includes(activity.id)?'展开子活动':'收起子活动'} aria-expanded={!collapsed.includes(activity.id)}
+                onClick={()=>setCollapsed(old=>old.includes(activity.id)?old.filter(id=>id!==activity.id):[...old,activity.id])}>
+                {collapsed.includes(activity.id)?<ChevronRight size={15}/>:<ChevronDown size={15}/>}
+              </button>}
               {isEditing?<>
                 <input className="activity-inline-title" autoFocus maxLength={160} aria-label="编辑活动名称"
                   value={inlineDraft.title} onChange={event=>setInlineDraft({...inlineDraft,title:event.target.value})}
@@ -254,12 +284,12 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
           <button type="button" className="icon-btn" aria-label={`上移 ${activity.title}`} disabled={!row.previous} onClick={()=>move(row,'up')}><ArrowUp size={16}/></button>
           <button type="button" className="icon-btn" aria-label={`下移 ${activity.title}`} disabled={!row.next} onClick={()=>move(row,'down')}><ArrowDown size={16}/></button>
           {!splitGroup&&<button type="button" className="icon-btn" title="缩进" aria-label={`缩进 ${activity.title}`}
-            disabled={!row.previous||row.previous.retainedMerge} onClick={()=>move(row,'indent')}><IndentIncrease size={16}/></button>}
+            disabled={depth>0||hasChildren||!row.previous||row.previous.retainedMerge} onClick={()=>move(row,'indent')}><IndentIncrease size={16}/></button>}
           {parent&&<button type="button" className="icon-btn" title="取消缩进" aria-label={`取消缩进 ${activity.title}`}
             onClick={()=>move(row,'outdent')}><IndentDecrease size={16}/></button>}
           {activity.parts?.length>=2&&<MergeAction activity={activity} onUnmerge={onUnmerge}/>}
-          <button type="button" className="icon-btn" title={hasChildren?'整组退回待整理':'退回待整理'}
-            aria-label={`${hasChildren?'整组退回待整理':'退回待整理'}：${activity.title}`}
+          <button type="button" className="icon-btn" title={returnLabel}
+            aria-label={`${returnLabel}：${activity.title}`}
             onClick={()=>commit(returnOutlineRow(activities,activity.id))}><CornerUpLeft size={16} aria-hidden="true"/></button>
         </div>}
         {isEditing&&<div className="activity-details-inline" ref={inlineDetails}>
@@ -326,18 +356,128 @@ function MergeAction({activity,onUnmerge}) {
    onClick={()=>onUnmerge(activity)}><GitFork size={16} style={{transform:'rotate(180deg)'}} aria-hidden="true"/></button>
 }
 
-export default function DailyActivityPlanning({completed, activityPlan}) {
+export default function DailyActivityPlanning({completed, activityPlan,onOpenProjects}) {
   const {budget,updateDay}=activityPlan
   const capacity = selectedBudgetHours(budget)>0 ? estimatePomodoroBudget(budget).available : null
   return <>
     <PomodoroBudget completed={completed} budget={budget} onBudgetChange={next=>updateDay({budget:next})}/>
-    <ActivityPlanner capacity={capacity} activityPlan={activityPlan}/>
+    <ActivityPlanner capacity={capacity} activityPlan={activityPlan} onOpenProjects={onOpenProjects}/>
   </>
 }
 
-function ActivityPlanner({capacity,activityPlan}) {
+function ActivityPlanningGuide({onBulkAdd}) {
+  const dialog=useRef(null)
+  const example=useRef(null)
+  const [roundIndex,setRoundIndex]=useState(null)
+  const [drafts,setDrafts]=useState({})
+  const [error,setError]=useState('')
+  const round=roundIndex===null?null:planningGuideRounds[roundIndex]
+  const draft=round?drafts[roundIndex]??{name:'',outcome:'',actions:'',defer:'',bulk:''}:null
+  const updateDraft=(key,value)=>setDrafts(previous=>({...previous,[roundIndex]:{...draft,[key]:value}}))
+  const questions=round?[
+    {key:'name',label:'你想拆分哪项活动？',placeholder:'例如：撰写研究报告',max:120},
+    {key:'outcome',label:round.outcome,placeholder:'写下这一轮的具体成果',max:700},
+    {key:'actions',label:round.actions,placeholder:round.example,max:1200},
+    {key:'defer',label:round.defer,placeholder:'可以稍后再处理的事项',max:700},
+  ]:[]
+  const addActivities=event=>{
+    event.preventDefault()
+    try {
+      if(onBulkAdd(draft.bulk)){
+        updateDraft('bulk','')
+        setError('')
+        dialog.current.close()
+      }else setError('活动保存失败，请重试。')
+    } catch(failure) {
+      setError(failure.message)
+    }
+  }
+
+  return <>
+    <div className="activity-planner-heading">
+      <h2>活动规划</h2>
+      <button type="button" className="icon-btn" title="增量式拆分法" aria-label="查看增量式拆分法"
+        aria-haspopup="dialog" onClick={()=>{
+          setRoundIndex(null)
+          setError('')
+          if(example.current)example.current.open=false
+          dialog.current.showModal()
+        }}><Info size={16} aria-hidden="true"/></button>
+    </div>
+    <dialog ref={dialog} className={`modal activity-planning-guide${round?' is-questionnaire':''}`} aria-labelledby="activity-planning-guide-title">
+      <div className="modal-header">
+        <h2 id="activity-planning-guide-title">{round?round.title:'增量式拆分法'}</h2>
+        <button type="button" className="close" aria-label="关闭增量式拆分法" onClick={()=>dialog.current.close()}>
+          <X size={18} aria-hidden="true"/>
+        </button>
+      </div>
+      {draft?<div className="activity-guide-assistant">
+        <p>{round.description} 这些问题可以自由填写，帮助你梳理思路。</p>
+        <div className="activity-guide-questionnaire">
+          {questions.map(question=><label key={question.key} className="activity-guide-question">
+            <span>{question.label}</span>
+            {question.key==='name'?
+              <input maxLength={question.max} placeholder={question.placeholder}
+                value={draft[question.key]} onChange={event=>updateDraft(question.key,event.target.value)}/>:
+              <textarea rows={3} maxLength={question.max} placeholder={question.placeholder}
+                value={draft[question.key]} onChange={event=>updateDraft(question.key,event.target.value)}/>}
+          </label>)}
+        </div>
+        <form className="activity-guide-bulk" onSubmit={addActivities}>
+          <label className="activity-guide-question">批量添加活动
+            <textarea rows={5} aria-label="批量添加活动" placeholder={'撰写研究报告\n- 列出完整提纲\n- 写下每节核心观点\n整理参考资料'}
+              value={draft.bulk} onChange={event=>updateDraft('bulk',event.target.value)}/>
+            <small>参考上面的回答，自行编写活动清单。每行一项，父活动下以「- 」开头的行表示子活动。</small>
+          </label>
+          {error&&<p className="form-error" role="alert">{error}</p>}
+          <div className="actions">
+            <button type="button" className="secondary" onClick={()=>{setError('');setRoundIndex(null)}}>返回</button>
+            <button type="submit" className="primary" disabled={!draft.bulk.trim()}>批量添加</button>
+          </div>
+        </form>
+      </div>:<>
+      <blockquote>我现在是在完善一个局部，还是在推进一个整体？</blockquote>
+      <p><strong>先做出一个粗糙但完整的版本，再一轮一轮地完善它。</strong></p>
+      <p>试着从「按顺序推进」切换到「按版本推进」。</p>
+      <ol className="activity-guide-rounds">
+        {planningGuideRounds.map((item,index)=><li key={item.stage}>
+          <button type="button" aria-label={`${item.title}，开始拆分问卷`} onClick={()=>{
+            setRoundIndex(index)
+            setError('')
+          }}>
+            <strong>{item.title}</strong><span>{item.description}</span>
+          </button>
+        </li>)}
+      </ol>
+      <section className="activity-guide-questions">
+        <h3>💡 规划前，问问自己</h3>
+        <ul>
+          <li>这件事最粗糙但完整的版本是什么样的？</li>
+          <li>如果只有很少的时间，我会先做什么？</li>
+          <li>现在做什么，能给整体带来最大的价值？</li>
+          <li>哪些细节可以留到下一轮？</li>
+        </ul>
+      </section>
+      <p className="activity-guide-reminder">第一版不需要好。你只需要先拥有一个可以继续改进的版本。</p>
+      <details ref={example} className="activity-guide-example">
+        <summary>查看示例</summary>
+        <h3>撰写一份研究报告</h3>
+        <ol>
+          <li><strong>搭骨架：</strong>列出完整提纲，每节先写一句核心观点。</li>
+          <li><strong>补内容：</strong>补齐主要论证、数据和参考资料。</li>
+          <li><strong>做优化：</strong>通读全文，调整逻辑、段落和表述。</li>
+          <li><strong>磨细节：</strong>统一术语、优化图表，检查引用和格式。</li>
+        </ol>
+      </details>
+      </>}
+    </dialog>
+  </>
+}
+
+function ActivityPlanner({capacity,activityPlan,onOpenProjects}) {
   const {activities,commit,error:storageError,groupBudgets,updateDay}=activityPlan
   const [title, setTitle] = useState('')
+  const [projectMode,setProjectMode]=useState(false)
   const [bulkText, setBulkText] = useState('')
   const [bulkError, setBulkError] = useState('')
   const [bulkCount, setBulkCount] = useState(0)
@@ -349,7 +489,7 @@ function ActivityPlanner({capacity,activityPlan}) {
   const cancelBacklogRename=useRef(null)
   const [error, setError] = useState('')
   const queue = activities.filter(activity => activity.selected)
-  const candidates = activities.filter(activity => !activity.selected)
+  const candidates = activities.filter(activity => !activity.selected&&!activity.done)
   const selectedCandidates = candidates.filter(activity=>mergeIds.includes(activity.id))
   const selectCandidates = (ids,checked)=>setMergeIds(current=>
     checked?[...new Set([...current,...ids])]:current.filter(id=>!ids.includes(id)),
@@ -360,7 +500,7 @@ function ActivityPlanner({capacity,activityPlan}) {
       if(parent)splitGroups.set(parent.id,parent)
     }
   }
-  const candidateRows = outlineRows(activities,false)
+  const candidateRows = outlineRows(candidates,false)
   const candidateById = new Map(candidates.map(item=>[item.id,item]))
   const subtreeEnd = index=>{
     let end=index+1
@@ -370,17 +510,16 @@ function ActivityPlanner({capacity,activityPlan}) {
   const splitRowIndex=editor?.kind==='split'?candidateRows.findIndex(row=>
     row.activity.id===(editor.id??editor.outlineParentId??`split:${editor.parent?.id}`)):-1
   const splitEndIndex=splitRowIndex>=0?subtreeEnd(splitRowIndex)-1:-1
-  const total = totalPlannedPomodoros(activities)
+  const total = totalPlannedPomodoros(activities,groupBudgets)
   const overCapacity = capacity===null?0:Math.max(total-capacity,0)
   const capacityLabel = capacity===null?`已安排 ${total} 个番茄，容量待估计`:
     `已安排 ${total} 个番茄，容量 ${capacity} 个${overCapacity?`，超出 ${overCapacity} 个`:''}`
 
   const setGroupBudget = (id,value) => {
-    const amount = value===''?undefined:Number(value)
-    if (amount!==undefined&&(!Number.isSafeInteger(amount)||amount<0)) return
+    const amount = Number(value)
+    if (!Number.isSafeInteger(amount)||amount<0) return
     const next = {...groupBudgets,[id]:amount}
     try {
-      if (amount===undefined) delete next[id]
       updateDay({groupBudgets:next})
       setError('')
     } catch {
@@ -393,18 +532,21 @@ function ActivityPlanner({capacity,activityPlan}) {
     event.preventDefault()
     if (title.trim() && commit([...activities,newActivity(title.trim())])) setTitle('')
   }
+  const insertBulk = text => {
+    const additions = parseBulkActivities(text).flatMap(block=>{
+      const splitFrom = block.title?{id:crypto.randomUUID(),title:block.title}:null
+      return block.activities.map(title=>splitFrom?{...newActivity(title),splitFrom}:newActivity(title))
+    })
+    return additions.length&&commit([...activities,...additions])?additions.length:0
+  }
   const addBulk = event => {
     event.preventDefault()
     try {
-      const additions = parseBulkActivities(bulkText).flatMap(block=>{
-        const splitFrom = block.title?{id:crypto.randomUUID(),title:block.title}:null
-        return block.activities.map(title=>splitFrom?{...newActivity(title),splitFrom}:newActivity(title))
-      })
-      if (!additions.length) return
-      if (commit([...activities,...additions])) {
+      const count=insertBulk(bulkText)
+      if (count) {
         setBulkText('')
         setBulkError('')
-        setBulkCount(additions.length)
+        setBulkCount(count)
       }
     } catch (failure) {
       setBulkError(failure.message)
@@ -462,7 +604,8 @@ function ActivityPlanner({capacity,activityPlan}) {
     const parent = editor.parent??(source&&(sourceRow?.parent?.splitGroup??{id:source.id,title:source.title}))
     if (!title||!parent) return
 
-    const child = {...newActivity(title),...(outlineParentId?
+    const linked=source?incrementalTaskIds(source):editor.linkedTaskIds??[]
+    const child = {...newActivity(title),...(linked.length?{incrementalTaskIds:linked}:{}),...(outlineParentId?
       {outlineParentId}:{splitFrom:parent})}
     const last = activities.find(item=>item.id===editor.lastId)??activities.findLast(item=>
       outlineParentId?item.outlineParentId===outlineParentId:splitSource(item)?.id===parent.id)
@@ -476,7 +619,7 @@ function ActivityPlanner({capacity,activityPlan}) {
     }
     if (!commit(next)) return
     setMergeIds(ids=>ids.filter(id=>id!==source?.id))
-    setEditor({kind:'split',parent,outlineParentId,lastId:child.id,text:''})
+    setEditor({kind:'split',parent,outlineParentId,lastId:child.id,text:'',linkedTaskIds:linked})
     splitInput.current?.focus()
   }
   const saveEdit = event => {
@@ -566,10 +709,17 @@ function ActivityPlanner({capacity,activityPlan}) {
   </li>
 
   return <section className="card activity-planner" aria-label="活动规划">
-    <h2>活动规划</h2>
+    <ActivityPlanningGuide onBulkAdd={insertBulk}/>
     <div className="activity-planner-columns">
       <section aria-label="待整理活动">
-        <h3>待整理活动</h3>
+        <div className="activity-backlog-header">
+          <h3>待整理活动</h3>
+          <div className="activity-backlog-modes" role="group" aria-label="活动来源">
+            <button type="button" aria-pressed={!projectMode} onClick={()=>setProjectMode(false)}>直接输入</button>
+            <button type="button" aria-label="从项目选择活动" aria-pressed={projectMode} onClick={()=>{setProjectMode(true);if(editor?.kind!=='unmerge')openEditor(null)}}><FolderOpen size={14}/> 项目活动</button>
+          </div>
+        </div>
+        {projectMode?<ProjectTaskPicker activityPlan={activityPlan} onOpenProjects={onOpenProjects}/>:<>
         <form className="activity-planner-add" onSubmit={add}>
           <input aria-label="活动名称" placeholder="输入活动名称" maxLength={160} value={title} onChange={event=>setTitle(event.target.value)}/>
           <button type="submit" className="secondary" disabled={!title.trim()}><Plus size={15}/> 添加</button>
@@ -671,6 +821,7 @@ function ActivityPlanner({capacity,activityPlan}) {
               if(window.confirm(`删除选中的 ${selectedCandidates.length} 项活动？`))removeActivities(selectedCandidates.map(item=>item.id))
             }}><Trash2 size={16} aria-hidden="true"/></button>
         </div>}
+        </>}
       </section>
       <section aria-label="今日顺序">
         <div className="activity-planner-queue-head">
@@ -724,7 +875,7 @@ function ActivityPlanner({capacity,activityPlan}) {
       </div>
     </form>}
     {editor?.kind!=='split'&&(error||storageError)&&<p className="form-error" role="alert">{error||storageError}</p>}
-    <details className="activity-planner-editor activity-planner-bulk-section">
+    {!projectMode&&<details className="activity-planner-editor activity-planner-bulk-section">
       <summary>批量添加活动</summary>
       <form className="activity-planner-bulk" onSubmit={addBulk}>
         <p id="activity-bulk-help">每行一项。标题下一行以「-」开头，就会归到该标题下。</p>
@@ -749,6 +900,6 @@ function ActivityPlanner({capacity,activityPlan}) {
           {bulkCount>0&&<span role="status">已添加 {bulkCount} 项活动</span>}
         </div>
       </form>
-    </details>
+    </details>}
   </section>
 }

@@ -1,4 +1,4 @@
-import {splitSource} from './activityMerge.js'
+import {incrementalTaskIds,splitSource} from './activityMerge.js'
 import {totalActivityEstimate} from './activityPomodoros.js'
 
 export function outlineRows(activities,scheduled=true) {
@@ -51,8 +51,27 @@ export function outlineRows(activities,scheduled=true) {
   return rows
 }
 
+export function flattenDailyOutline(activities) {
+  const rows=outlineRows(activities)
+  if(!rows.some(row=>row.depth>1))return activities
+  const byId=new Map(rows.map(row=>[row.activity.id,row]))
+  const ordered=rows.filter(row=>!row.activity.splitGroup).map(row=>{
+    if(row.depth<=1)return row.activity
+    let parent=row.parent
+    while(byId.get(parent.id)?.parent)parent=byId.get(parent.id).parent
+    return {...row.activity,outlineParentId:parent.id,outlineGroup:parent.splitGroup}
+  })
+  let index=0
+  return activities.map(activity=>activity.selected?ordered[index++]??activity:activity)
+}
+
 export function plannedTodoRows(activities) {
   return outlineRows(activities).filter(({activity})=>!activity.splitGroup)
+}
+
+export function isProjectActivity(activity) {
+  if(activity.mergeSources?.length)return activity.mergeSources.every(isProjectActivity)
+  return incrementalTaskIds(activity).length>0
 }
 
 export function returnOutlineRow(activities,activityId) {
@@ -66,9 +85,11 @@ export function returnOutlineRow(activities,activityId) {
     returnedIds.add(rows[index].activity.id)
   }
   const rowsById=new Map(rows.map(row=>[row.activity.id,row]))
-  return activities.map(activity=>{
-    if(!returnedIds.has(activity.id)||activity.retainedMerge)return activity
-    return returnedActivity(rowsById.get(activity.id),returnedIds)
+  const backlogIds=new Set(activities.filter(activity=>returnedIds.has(activity.id)&&!activity.retainedMerge&&!isProjectActivity(activity)).map(activity=>activity.id))
+  return activities.flatMap(activity=>{
+    if(!returnedIds.has(activity.id)||activity.retainedMerge)return [activity]
+    if(isProjectActivity(activity))return []
+    return [returnedActivity(rowsById.get(activity.id),backlogIds)]
   })
 }
 
@@ -93,7 +114,7 @@ export function moveOutlineRow(activities,row,action) {
   if (!current) return activities
   const {activity,parent,previous,next} = current
   const sibling = action==='up'?previous:action==='down'?next:null
-  const indent = action==='indent'&&!activity.splitGroup&&previous&&!previous.retainedMerge
+  const indent = action==='indent'&&current.depth===0&&!current.hasChildren&&!activity.splitGroup&&previous&&!previous.retainedMerge
   const outdent = action==='outdent'&&!activity.splitGroup&&parent
   if (!sibling&&!indent&&!outdent) return activities
 
@@ -135,7 +156,31 @@ export function moveOutlineRow(activities,row,action) {
   return activities.map(item=>item.selected?ordered[indexInOrder++]??item:item)
 }
 
-export function totalPlannedPomodoros(activities) {
-  return outlineRows(activities).reduce((total,{activity,hasChildren})=>
-    total+(hasChildren?0:totalActivityEstimate(activity)),0)
+export function outlineBudgetKey(activity) {
+  return activity.splitGroup?.id??`activity:${activity.id}`
+}
+
+export function plannedOutlineBudgets(rows,groupBudgets={}) {
+  const childrenTotals=new Map(),budgets=new Map()
+  for(const row of [...rows].reverse()){
+    const {activity,parent,hasChildren}=row
+    const children=childrenTotals.get(activity.id)??0
+    const explicit=hasChildren?groupBudgets[outlineBudgetKey(activity)]:undefined
+    const total=hasChildren?explicit??children:totalActivityEstimate(activity)
+    budgets.set(activity.id,{total,children,explicit})
+    const parentId=parent?.id??null
+    childrenTotals.set(parentId,(childrenTotals.get(parentId)??0)+total)
+  }
+  return {budgets,total:childrenTotals.get(null)??0}
+}
+
+export function resolvedGroupBudgets(rows,groupBudgets={}) {
+  const {budgets}=plannedOutlineBudgets(rows,groupBudgets)
+  return Object.fromEntries(rows.filter(row=>row.hasChildren).map(row=>[
+    outlineBudgetKey(row.activity),budgets.get(row.activity.id).total,
+  ]))
+}
+
+export function totalPlannedPomodoros(activities,groupBudgets={}) {
+  return plannedOutlineBudgets(outlineRows(activities),groupBudgets).total
 }

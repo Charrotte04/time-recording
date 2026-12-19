@@ -1,4 +1,6 @@
-import {outlineRows,returnedActivity} from './activityOutline.js'
+import {flattenDailyOutline,isProjectActivity,outlineRows,outlineBudgetKey,resolvedGroupBudgets,returnedActivity} from './activityOutline.js'
+import {incrementalTaskIds} from './activityMerge.js'
+import {projectTreeTasks} from './incrementalActivities.js'
 
 const ACTIVITY_PREFIX = 'time-recording-activity-plan-v1:'
 const BUDGET_PREFIX = 'time-recording-pomodoro-budget-v1:'
@@ -28,6 +30,8 @@ function checkActivities(items, selected, seen) {
         (item.marks!==undefined&&(!Array.isArray(item.marks)||
           item.marks.some(slot=>!natural(slot)||slot>=item.estimate)||new Set(item.marks).size!==item.marks.length))||
         (item.extra!==undefined&&!natural(item.extra))||
+        (item.incrementalTaskIds!==undefined&&(!Array.isArray(item.incrementalTaskIds)||
+          !item.incrementalTaskIds.every(id)||new Set(item.incrementalTaskIds).size!==item.incrementalTaskIds.length))||
         (item.exploratory!==undefined&&typeof item.exploratory!=='boolean')||
         (item.estimateRounds!==undefined&&(!Array.isArray(item.estimateRounds)||
           !item.estimateRounds.every(roundValid)||
@@ -62,18 +66,56 @@ export function validateActivityPlanning(planning) {
   if (!object(planning)||!object(planning.days)) throw new Error('活动规划格式无效。')
   const seen = new Set()
   checkActivities(planning.backlog,false,seen)
+  if(planning.incrementalActivities!==undefined){
+    if(!Array.isArray(planning.incrementalActivities))throw new Error('多轮活动格式无效。')
+    const projectIds=new Set(),taskIds=new Set()
+    for(const project of planning.incrementalActivities){
+      if(!object(project)||!id(project.id)||projectIds.has(project.id)||!title(project.title)||
+        (project.mode!==undefined&&!['regular','incremental'].includes(project.mode))||
+        (project.archived!==undefined&&typeof project.archived!=='boolean')||
+        (project.createdDate!==undefined&&!dateKey(project.createdDate))||
+        (project.dueDate!==undefined&&!dateKey(project.dueDate))||
+        (project.goal!==undefined&&(typeof project.goal!=='string'||project.goal.length>2000))||
+        !Array.isArray(project.rounds)||project.rounds.length!==4)throw new Error('多轮活动无效。')
+      projectIds.add(project.id)
+      const projectTasks=new Map()
+      for(const round of project.rounds){
+        if(!object(round)||!object(round.answers)||
+          !['outcome','actions','defer'].every(key=>typeof round.answers[key]==='string'&&round.answers[key].length<=2000)||
+          !Array.isArray(round.tasks))throw new Error('多轮活动的规划无效。')
+        for(const task of round.tasks){
+          if(!object(task)||!id(task.id)||taskIds.has(task.id)||!title(task.title)||!optionalGroup(task.group)||
+            (task.parentId!=null&&!id(task.parentId))||(task.position!==undefined&&!natural(task.position))||
+            (task.manualDone!==undefined&&typeof task.manualDone!=='boolean'))
+            throw new Error('多轮活动的任务无效。')
+          taskIds.add(task.id)
+          projectTasks.set(task.id,task)
+        }
+      }
+      for(const task of projectTasks.values()){
+        const ancestors=new Set([task.id])
+        let parentId=task.parentId
+        while(parentId!=null){
+          if(!projectTasks.has(parentId)||ancestors.has(parentId))throw new Error('项目活动层级无效。')
+          ancestors.add(parentId)
+          parentId=projectTasks.get(parentId).parentId
+        }
+      }
+    }
+  }
   for (const [date,day] of Object.entries(planning.days)) {
     if (!dateKey(date)||!object(day)) throw new Error('活动规划的日期无效。')
     if (day.activities!==undefined) checkActivities(day.activities,true,seen)
     if (day.reviewActivities!==undefined) checkActivities(day.reviewActivities,true,new Set())
     if (day.budget!==undefined&&!budgetValid(day.budget)) throw new Error('番茄容量设置无效。')
     if (day.groupBudgets!==undefined&&!groupBudgetsValid(day.groupBudgets)) throw new Error('分组番茄预算无效。')
+    if (day.reviewGroupBudgets!==undefined&&!groupBudgetsValid(day.reviewGroupBudgets)) throw new Error('回顾分组番茄预算无效。')
   }
   return structuredClone(planning)
 }
 
 export function activitiesForDate(planning, date) {
-  return [...(planning?.backlog??[]),...(planning?.days[date]?.activities??[])]
+  return flattenDailyOutline([...(planning?.backlog??[]),...(planning?.days[date]?.activities??[])])
 }
 
 export function patchPlanningDay(planning, date, patch) {
@@ -82,13 +124,34 @@ export function patchPlanningDay(planning, date, patch) {
 }
 
 export function updatePlannedActivities(planning, date, activities) {
-  const scheduled=activities.filter(item=>item.selected)
-  const budgets=planning?.days[date]?.groupBudgets
-  const activeGroups=new Set(outlineRows(scheduled).filter(row=>row.activity.splitGroup).map(row=>row.activity.splitGroup.id))
+  const scheduled=flattenDailyOutline(activities).filter(item=>item.selected)
+  const beforeRows=outlineRows(planning?.days[date]?.activities??[])
+  const previousBudgets=resolvedGroupBudgets(beforeRows,planning?.days[date]?.groupBudgets)
+  const scheduledRows=outlineRows(scheduled)
+  // Keep existing budgets fixed. A new group starts with the parent's estimate, or one for a virtual group.
+  const groupBudgets=Object.fromEntries(scheduledRows.filter(row=>row.hasChildren).map(({activity})=>{
+    const key=outlineBudgetKey(activity)
+    return [key,previousBudgets[key]??activity.estimate??1]
+  }))
   const next = patchPlanningDay(planning,date,{activities:scheduled,
-    ...(budgets?{groupBudgets:Object.fromEntries(Object.entries(budgets).filter(([id])=>activeGroups.has(id)))}:{}),
+    ...(Object.keys(groupBudgets).length||planning?.days[date]?.groupBudgets?{groupBudgets}:{}),
   })
-  return {...next,backlog:activities.filter(item=>!item.selected)}
+  const before=new Map(beforeRows.map(row=>[row.activity.id,row.done]))
+  const changed=new Set(scheduledRows.filter(row=>!row.activity.splitGroup&&before.has(row.activity.id)&&before.get(row.activity.id)!==row.done)
+    .flatMap(row=>incrementalTaskIds(row.activity)))
+  const projects=next.incrementalActivities
+  // Daily completion can update linked leaves, but project parents have an independent status.
+  const incrementalActivities=changed.size&&projects?projects.map(project=>{
+    const parents=new Set(projectTreeTasks(project).map(task=>task.parentId))
+    return {...project,rounds:project.rounds.map(round=>({...round,
+      tasks:round.tasks.map(task=>{
+        if(!changed.has(task.id)||task.manualDone===undefined||parents.has(task.id))return task
+        const {manualDone,...rest}=task
+        return rest
+      }),
+    }))}
+  }):projects
+  return {...next,backlog:activities.filter(item=>!item.selected),...(projects?{incrementalActivities}:{})}
 }
 
 export function updateActivityGroup(planning,groupId,patch) {
@@ -131,9 +194,12 @@ export function returnUnfinishedActivities(planning,today) {
       }
     }
     if(!unfinished.size)continue
-    days[date]={...day,reviewActivities:day.activities,
+    days[date]={...day,reviewActivities:day.activities,reviewGroupBudgets:day.groupBudgets??{},
       activities:day.activities.filter(activity=>!unfinished.has(activity.id))}
-    backlog.push(...rows.filter(row=>unfinished.has(row.activity.id)).map(row=>returnedActivity(row,unfinished)))
+    // A project activity can be selected again from its project tree. Only ordinary activities return to the backlog.
+    const backlogRows=rows.filter(row=>unfinished.has(row.activity.id)&&!isProjectActivity(row.activity))
+    const backlogIds=new Set(backlogRows.map(row=>row.activity.id))
+    backlog.push(...backlogRows.map(row=>returnedActivity(row,backlogIds)))
     changed=true
   }
   return changed?{...planning,backlog,days}:planning
