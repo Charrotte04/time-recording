@@ -1,8 +1,8 @@
 import {useState} from 'react'
 import {PlannedTodos,summarizeDailyTodos} from './ActivityPlanner.jsx'
 import {plannedTodoRows} from './activityOutline.js'
-import {Check,Plus,Trash2,Pencil,ListTodo} from 'lucide-react'
-export default function TodoList({items,onChange,viewFirst=false,activityPlan}){
+import {Check,Plus,Trash2,Pencil,ListTodo,PanelLeftClose} from 'lucide-react'
+export default function TodoList({items,onChange,viewFirst=false,activityPlan,onCollapse}){
  const planned=plannedTodoRows(activityPlan?.activities??[])
  const {done,total}=summarizeDailyTodos(items,planned)
  const [editingList,setEditingList]=useState(false)
@@ -34,6 +34,7 @@ export default function TodoList({items,onChange,viewFirst=false,activityPlan}){
  </ul>
  return <section className={`card todo-card${viewFirst?(editingList?' is-editing':' is-viewing'):''}`}>
   <div className="card-title">
+   {onCollapse&&<button type="button" className="icon-btn focus-todo-collapse" aria-label="收起当日待办" title="收起当日待办" aria-expanded="true" aria-controls="focus-todo-panel" onClick={onCollapse}><PanelLeftClose size={17} aria-hidden="true"/></button>}
    <h2><ListTodo className="todo-heading-icon" size={17} aria-hidden="true"/>当日待办</h2>
    <span>{done} / {total} 已完成</span>
    {viewFirst&&<button type="button" className="icon-btn todo-mode-button"

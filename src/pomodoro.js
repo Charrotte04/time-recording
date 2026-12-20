@@ -26,6 +26,7 @@ export function moodEmoji(score){
 const FOCUS_ROUNDS_FOR_LONG_BREAK=4
 const FOCUS_STREAK_GAP_MS=10*60_000
 const MIN_ABANDONED_FOCUS_MS=3*60_000
+const EARLY_ABANDON_MS=30_000
 
 const duration=phase=>POMODORO_PHASES[phase].minutes*60_000
 const cleanGoal=value=>typeof value==='string'?value.trim().slice(0,POMODORO_GOAL_LIMIT):''
@@ -70,8 +71,24 @@ function endFocusAttempt(timer,next,status,now,focusState=timer.focusState){
   ...(hasFocusState(focusStateBefore)?{focusStateBefore}:{}),...(hasFocusState(focusState)?{focusState}:{})}}
 }
 
-function abandonedFocus(timer,now,focusState){
+export function isEarlyFocusAbandon(timer,at){
+ if(timer.phase!=='focus'||timer.extension||timer.deadline===null&&!timer.pendingFocus)return false
+ const window=focusWindow(timer)
+ const startedAt=window.startedAt??window.finishedAt-duration('focus')
+ return at>=startedAt&&at-startedAt<EARLY_ABANDON_MS
+}
+
+function abandonedFocus(timer,now,focusState,requestedAt){
  if(timer.extension)return finishExtension(timer,now)
+ const decisionAt=Number.isFinite(requestedAt)&&requestedAt<=now?requestedAt:now
+ if(isEarlyFocusAbandon(timer,decisionAt)){
+  const next=discardFocus(timer)
+  if(next.lastIntent?.id===focusWindow(timer).id){
+   const {lastIntent:_discarded,...rest}=next
+   return rest
+  }
+  return next
+ }
  return endFocusAttempt(timer,discardFocus(timer),'abandoned',now,validFocusState(focusState)?focusState:timer.focusState)
 }
 
@@ -233,21 +250,30 @@ export function updatePomodoro(timer,action,now){
   return {...current,focusState:toggleFocusState(current.focusState,metric,level)}
  }
  if(current.pendingFocus){
-  if(action.type==='abandon')return abandonedFocus(current,now,action.focusState)
+  if(action.type==='abandon')return abandonedFocus(current,now,action.focusState,action.requestedAt)
   if(action.type==='extend'&&!current.extension)return extendFocus(current,now,action.goalOutcome)
   return action.type==='confirm'?confirmFocus(current,now,action.goalOutcome):current
  }
  if(settled!==timer)return current
  switch(action.type){
-  case 'start':
-   return current.deadline!==null?current:{
-    ...current,deadline:now+current.remainingMs,lastFinished:null,
-    focusId:current.phase==='focus'?action.focusId:null,
-    goal:current.phase==='focus'&&action.goal!==undefined?cleanGoal(action.goal):current.goal,
-    categoryId:current.phase==='focus'&&typeof action.categoryId==='string'?action.categoryId:current.categoryId,
-    ...(current.phase==='focus'&&validFocusState(action.focusStateBefore)&&hasFocusState(action.focusStateBefore)
-     ?{focusStateBefore:action.focusStateBefore}:{}),
+  case 'start': {
+   if(current.deadline!==null)return current
+   const intent=action.intent===true
+   if(intent&&!cleanGoal(action.goal))return current
+   const phase=intent?freshPhase(current,'focus'):current
+   const focusStateBefore=phase.phase==='focus'&&validFocusState(action.focusStateBefore)&&hasFocusState(action.focusStateBefore)
+    ?action.focusStateBefore:undefined
+   return {
+    ...phase,deadline:now+phase.remainingMs,lastFinished:null,
+    focusId:phase.phase==='focus'?action.focusId:null,
+    goal:phase.phase==='focus'&&action.goal!==undefined?cleanGoal(action.goal):phase.goal,
+    categoryId:phase.phase==='focus'&&typeof action.categoryId==='string'?action.categoryId:phase.categoryId,
+    ...(focusStateBefore?{focusStateBefore}:{}),
+    ...(intent?{lastIntent:{id:action.focusId,...focusClockAt(now),startedAt:now,goal:cleanGoal(action.goal),
+     ...(typeof action.categoryId==='string'&&action.categoryId?{categoryId:action.categoryId}:{}),
+     ...(focusStateBefore?{focusStateBefore}:{})}}:{}),
    }
+  }
   case 'setGoal': {
    if(current.extension)return current
    const goal=cleanGoal(action.goal)
@@ -262,7 +288,7 @@ export function updatePomodoro(timer,action,now){
   }
   case 'abandon':
    if(current.deadline===null)return current
-   return current.phase==='focus'?abandonedFocus(current,now,action.focusState):freshPhase(current,current.phase)
+   return current.phase==='focus'?abandonedFocus(current,now,action.focusState,action.requestedAt):freshPhase(current,current.phase)
   case 'selectPhase':
    if(current.deadline!==null||!Object.hasOwn(POMODORO_PHASES,action.phase)||action.phase===current.phase||
     (action.phase==='shortBreak'&&current.earnedLongBreak))return current
@@ -277,6 +303,7 @@ const LEGACY_KEY_PREFIX=POMODORO_HISTORY_PREFIX+'previous:'
 const FOCUS_KEY_PREFIX=POMODORO_HISTORY_PREFIX+'focus:'
 const FOCUS_DAY_PREFIX=POMODORO_HISTORY_PREFIX+'day:'
 const FOCUS_ATTEMPT_PREFIX=POMODORO_HISTORY_PREFIX+'attempt:'
+const FOCUS_INTENT_PREFIX=POMODORO_HISTORY_PREFIX+'intent:'
 
 export const POMODORO_ARCHIVE_KEY=POMODORO_HISTORY_PREFIX+'archive'
 
@@ -286,6 +313,10 @@ const validHistoryId=id=>typeof id==='string'&&Boolean(id)&&id.length<=200
 const attemptStatusRank={unconfirmed:0,abandoned:1,confirmed:2}
 const validFocusClock=value=>value&&validHistoryDate(value.date)&&typeof value.time==='string'&&
  /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.time)
+const validIntent=detail=>validFocusClock(detail)&&Number.isSafeInteger(detail.startedAt)&&detail.startedAt>0&&
+ typeof detail.goal==='string'&&Boolean(detail.goal.trim())&&detail.goal.length<=POMODORO_GOAL_LIMIT&&
+ (detail.categoryId===undefined||typeof detail.categoryId==='string')&&
+ (detail.focusStateBefore===undefined||validFocusState(detail.focusStateBefore))
 const validAttempt=detail=>validFocusClock(detail)&&Object.hasOwn(attemptStatusRank,detail.status)&&
  (detail.start===undefined||validFocusClock(detail.start))&&(detail.focusState===undefined||validFocusState(detail.focusState))&&
  (detail.focusStateBefore===undefined||validFocusState(detail.focusStateBefore))&&
@@ -302,7 +333,9 @@ export function validatePomodoroHistory(history){
   !history.sessions||typeof history.sessions!=='object'||Array.isArray(history.sessions)||
   Object.entries(history.sessions).some(([id,date])=>!validHistoryId(id)||(date!==null&&!validHistoryDate(date)))||
   (history.attempts!==undefined&&(!history.attempts||typeof history.attempts!=='object'||Array.isArray(history.attempts)||
-   Object.entries(history.attempts).some(([id,detail])=>!validHistoryId(id)||!validAttempt(detail))))){
+   Object.entries(history.attempts).some(([id,detail])=>!validHistoryId(id)||!validAttempt(detail))))||
+  (history.intents!==undefined&&(!history.intents||typeof history.intents!=='object'||Array.isArray(history.intents)||
+   Object.entries(history.intents).some(([id,detail])=>!validHistoryId(id)||!validIntent(detail))))){
   throw new Error('番茄历史格式无效。')
  }
  return history
@@ -343,16 +376,25 @@ export function mergePomodoroHistory(left,right){
    }
   }
  }
+ const intents={...left.intents,...right.intents}
  return {previous:Math.max(left.previous,right.previous),sessions:Object.fromEntries(sessions),
-  ...(attempts.size?{attempts:Object.fromEntries(attempts)}:{})}
+  ...(attempts.size?{attempts:Object.fromEntries(attempts)}:{}),...(Object.keys(intents).length?{intents}:{})}
 }
 
 export function readPomodoroHistory(storage){
  let previous=0
- const sessions=new Map(),attempts=new Map()
+ const sessions=new Map(),attempts=new Map(),intents=new Map()
  for(let index=0;index<storage.length;index++){
   const key=storage.key(index)
   if(!key?.startsWith(POMODORO_HISTORY_PREFIX))continue
+  if(key.startsWith(FOCUS_INTENT_PREFIX)){
+   const id=key.slice(FOCUS_INTENT_PREFIX.length)
+   try{
+    const detail=JSON.parse(storage.getItem(key))
+    if(validHistoryId(id)&&validIntent(detail))intents.set(id,detail)
+   }catch{/* Ignore an unreadable individual intention. */}
+   continue
+  }
   if(key.startsWith(FOCUS_ATTEMPT_PREFIX)){
    const id=key.slice(FOCUS_ATTEMPT_PREFIX.length)
    try{
@@ -373,8 +415,9 @@ export function readPomodoroHistory(storage){
   }
  }
  const archive=storage.getItem(POMODORO_ARCHIVE_KEY)
- const local=previous||sessions.size||attempts.size?{previous,sessions:Object.fromEntries(sessions),
-  ...(attempts.size?{attempts:Object.fromEntries(attempts)}:{})}:undefined
+ const local=previous||sessions.size||attempts.size||intents.size?{previous,sessions:Object.fromEntries(sessions),
+  ...(attempts.size?{attempts:Object.fromEntries(attempts)}:{}),
+  ...(intents.size?{intents:Object.fromEntries(intents)}:{})}:undefined
  return mergePomodoroHistory(archive?validatePomodoroHistory(JSON.parse(archive)):undefined,local)
 }
 
@@ -433,6 +476,14 @@ export function pomodoroHistoryStorageEntries(storage,history){
 
 export function savePomodoroHistory(storage,timer){
  let changed=false
+ const intent=timer.lastIntent
+ // An intention is only archived once the round has been confirmed or has ended.
+ if(intent&&validHistoryId(intent.id)&&validIntent(intent)&&
+  (timer.completedFocusId===intent.id||timer.focusId!==intent.id&&timer.pendingFocus?.id!==intent.id)){
+  const {id,...detail}=intent
+  const key=FOCUS_INTENT_PREFIX+id,raw=JSON.stringify(detail)
+  if(storage.getItem(key)!==raw){storage.setItem(key,raw);changed=true}
+ }
  if(Number.isSafeInteger(timer.legacyCompleted)&&timer.legacyCompleted>0){
   // Older tabs may have inherited the same tally, so use the highest previous tally.
   const key=LEGACY_KEY_PREFIX+timer.legacyCompleted

@@ -1,4 +1,5 @@
 const WARNING_MS=60_000
+const FOCUS_THREE_MINUTES_MS=3*WARNING_MS
 const CONFIRM_WARNING_REPEAT_MS=3_000
 const COUNTDOWN_BEAT_MS=1_000
 const COUNTDOWN_MS=4*COUNTDOWN_BEAT_MS
@@ -7,6 +8,7 @@ export const POMODORO_SOUND_GRACE_MS=15_000
 const COUNTDOWN=[{pitch:698.46,offset:0,length:0.1}]
 const FOCUS_START=[{pitch:1046.5,offset:0,length:0.28}]
 const CONFIRM_WARNING=[{pitch:587.33,offset:0,length:0.36}]
+const FOCUS_THREE_MINUTES=Array.from({length:3},(_,beat)=>({pitch:783.99,offset:beat,length:0.11}))
 export const POMODORO_WARNING_BEATS_MS=[0,270,540]
 const WARNING=POMODORO_WARNING_BEATS_MS.map(beat=>({pitch:880,offset:beat/1000,length:0.22}))
 const FOCUS_END=[
@@ -16,7 +18,7 @@ const FOCUS_END=[
 ]
 const REST_END=[{pitch:554.37,offset:0,length:0.3}]
 const REST_MINUTE_CUES=['restMinute1','restMinute2','restMinute3','restMinute4']
-const CUES={countdown:COUNTDOWN,focusStartPlayed:FOCUS_START,confirmWarning:CONFIRM_WARNING,warningPlayed:WARNING,
+const CUES={countdown:COUNTDOWN,focusStartPlayed:FOCUS_START,focusThreeMinutesPlayed:FOCUS_THREE_MINUTES,confirmWarning:CONFIRM_WARNING,warningPlayed:WARNING,
  ...Object.fromEntries(REST_MINUTE_CUES.map((cue,index)=>[cue,
   Array.from({length:index+1},(_,beat)=>({pitch:783.99,offset:beat,length:0.11}))]))}
 
@@ -39,7 +41,12 @@ export function duePomodoroCue(run,now,confirmDeadline=null){
  if(run.phase==='focus'&&!run.focusStartPlayed&&elapsed>=COUNTDOWN_MS&&elapsed<COUNTDOWN_MS+COUNTDOWN_BEAT_MS){
   return 'focusStartPlayed'
  }
- if(run.phase==='focus')return !run.warningPlayed&&remaining<=WARNING_MS?'warningPlayed':null
+ if(run.phase==='focus'){
+  if(!run.warningPlayed&&remaining<=WARNING_MS)return 'warningPlayed'
+  if(!run.focusThreeMinutesPlayed&&elapsed>=FOCUS_THREE_MINUTES_MS&&elapsed<FOCUS_THREE_MINUTES_MS+POMODORO_SOUND_GRACE_MS)
+   return 'focusThreeMinutesPlayed'
+  return null
+ }
  if(run.phase==='shortBreak'||run.phase==='longBreak'){
   const elapsed=5*WARNING_MS-remaining
   const minute=Math.floor(elapsed/WARNING_MS)

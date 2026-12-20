@@ -168,7 +168,7 @@ function App(){
     setPreferences(next)
   }
   const [todos,setTodos]=useState(loadTodos)
-  const saveTodos=items=>{const next={...todos,[date]:items};localStorage.setItem(TODO_KEY,JSON.stringify(next));setTodos(next)}
+  const saveTodos=(items,targetDate=date)=>{const next={...todos,[targetDate]:items};localStorage.setItem(TODO_KEY,JSON.stringify(next));setTodos(next)}
   const [goals,setGoals]=useState(()=>loadJSON(GOAL_KEY,{}))
   const [rewards,setRewards]=useState(()=>loadJSON(REWARD_KEY,defaultRewards()))
   const [today,setToday]=useState(localDate)
@@ -183,6 +183,12 @@ function App(){
   const saveRewards=next=>{localStorage.setItem(REWARD_KEY,JSON.stringify(next));setRewards(next)}
   const [restoreSettings,setRestoreSettings]=useState(false)
   const [tab,setTab]=useState('today')
+  const [focusTimerContainer,setFocusTimerContainer]=useState(null)
+  const [focusClockContainer,setFocusClockContainer]=useState(null)
+  const [focusStateContainer,setFocusStateContainer]=useState(null)
+  const [focusConfirmationContainer,setFocusConfirmationContainer]=useState(null)
+  const [focusIntentContainer,setFocusIntentContainer]=useState(null)
+  const [focusTodosCollapsed,setFocusTodosCollapsed]=useState(false)
   const [showProjectCreate,setShowProjectCreate]=useState(false)
   const [selectedPlanningProject,setSelectedPlanningProject]=useState(null)
   const [historyView,setHistoryView]=useState('month')
@@ -203,7 +209,7 @@ function App(){
   const [showGuide,setShowGuide]=useState(false)
   const [managementOpen,setManagementOpen]=useState(false)
   const [date,setDate]=useState(localDate())
-  const activityPlan=useDailyActivities(date,preferences.activityPlanning,saveActivityPlanning)
+  const activityPlan=useDailyActivities(tab==='focus'?today:date,preferences.activityPlanning,saveActivityPlanning)
   const saveRollover=useEffectEvent(next=>activityPlan.savePlanning(next))
   useEffect(()=>{
     if(cloudSync.externalChange)return
@@ -486,7 +492,7 @@ function App(){
       }}/>}
       <label>日期（活动开始的日期）<TemporalInput required type="date" value={form.date} onChange={e=>{setForm({...form,date:e.target.value});setError('')}}/></label>{recordTimeFields}<label className="midnight-option"><input type="checkbox" checked={form.end==='24:00'} onChange={e=>{setForm({...form,end:e.target.checked?'24:00':'00:00'});setError('')}}/>结束于当日 24:00（次日零点）</label><div className="duration-preview">自动计算时长：{form.start===form.end?'请设置不同的开始与结束时间':pretty(duration(form))} {form.end<form.start?' · 跨午夜，自动分配到两天':''}</div><label>分类<select value={form.category} onChange={e=>{const category=e.target.value;setForm({...form,category,coreMinutes:categoryInfo(category)?.kind==='core'?'':0,...(!isResearch(category)?{deliverableId:''}:{})});setError('')}}>{categories.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}</select></label>{isResearch(form.category)&&<label>项目<select value={form.project||UNASSIGNED_PROJECT} onChange={e=>setForm({...form,project:e.target.value,deliverableId:''})}>{projects.filter(p=>!p.archived||p.name===originalProject).map(p=><option key={p.id} value={p.name}>{p.name}{p.archived?'（已归档）':''}</option>)}</select></label>}
  {categoryInfo(form.category)?.kind==='core'&&<><label>其中{coreCategory.name}（分钟）<input aria-label={`${coreCategory.name}分钟数`} required type="number" min="0" max={duration(form)} step="1" placeholder="例如：45" value={recordCoreMinutes??''} onChange={e=>{setForm({...form,coreMinutes:e.target.value});setError('')}}/></label><div className="duration-preview">总工作 {duration(form)} 分钟 · {coreCategory.name} {recordCoreMinutes===''?'待填写':recordCoreMinutes} 分钟 · {auxCategory.name} {recordCoreMinutes===''?'待计算':Math.max(0,duration(form)-Number(recordCoreMinutes))} 分钟。跨午夜时按每天时长比例分配。</div></>}{categoryInfo(form.category)?.kind==='research'&&<div className="duration-preview">全部 {duration(form)} 分钟计入辅助工作。</div>}<label>备注（可选）<textarea rows="2" value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>{error&&<div className="form-error" role="alert">{error}</div>}</div><div className="actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>取消</button><button className="primary" type="submit">保存记录</button></div></form></div>)
-  return <div className="app"><aside className="sidebar"><div className="brand"><span className="brand-icon">◷</span><div><strong>时间账本</strong><small>记录时间，观察生活{SHOW_USAGE_GUIDE&&<> · <button type="button" className="guide-link" onClick={()=>setShowGuide(true)}>使用指南</button></>}<span className="sidebar-account account-indicator"><button type="button" className="account-status-link" aria-label={cloudSync.session?"已登录，打开账号同步":"未登录，打开登录或注册"} onClick={()=>setShowAccount(true)}>{cloudSync.session?'（已登录）':'（未登录）'}</button></span></small></div></div><nav>{[['today',Clock3,'今日概览'],['planlog',Columns3,'时间规划'],['project-planning',ClipboardList,'项目管理'],['stats',ChartNoAxesCombined,'统计分析']].map(([id,Icon,label])=><button key={id} className={`nav-btn ${tab===id||(id==='planlog'&&tab==='history')?'active':''}`} onClick={()=>{setShowProjectCreate(false);setSelectedPlanningProject(null);setTab(id)}}><Icon size={18}/>{label}</button>)}<div className="management-settings">
+  return <div className={`app${tab==='focus'?' app-focus-mode':''}`}><aside className="sidebar"><div className="brand"><span className="brand-icon">◷</span><div><strong>时间账本</strong><small>记录时间，观察生活{SHOW_USAGE_GUIDE&&<> · <button type="button" className="guide-link" onClick={()=>setShowGuide(true)}>使用指南</button></>}<span className="sidebar-account account-indicator"><button type="button" className="account-status-link" aria-label={cloudSync.session?"已登录，打开账号同步":"未登录，打开登录或注册"} onClick={()=>setShowAccount(true)}>{cloudSync.session?'（已登录）':'（未登录）'}</button></span></small></div></div><nav>{[['today',Clock3,'今日概览'],['planlog',Columns3,'时间规划'],['project-planning',ClipboardList,'项目管理'],['stats',ChartNoAxesCombined,'统计分析']].map(([id,Icon,label])=><button key={id} className={`nav-btn ${tab===id||(id==='today'&&tab==='focus')||(id==='planlog'&&tab==='history')?'active':''}`} onClick={()=>{setShowProjectCreate(false);setSelectedPlanningProject(null);setTab(id)}}><Icon size={18}/>{label}</button>)}<div className="management-settings">
     <button type="button" className="nav-btn management-toggle" aria-expanded={managementOpen} aria-controls="management-links" onClick={()=>setManagementOpen(open=>!open)}>
       <Settings size={18} aria-hidden="true"/>管理设置<ChevronDown size={14} aria-hidden="true"/>
     </button>
@@ -498,7 +504,7 @@ function App(){
       <button className="nav-btn" onClick={()=>setShowAccount(true)}>账号同步</button>
     </div>
   </div></nav><div className="sidebar-bottom">{cloudSync.enabled?'本地保存 · 云同步已启用':'本地保存 · 云同步未启用'}<br/>{cloudSync.preview?'同步有待确认内容，请打开账号同步':'建议定期导出备份'}</div></aside>
-  <main className="main"><header><div><div className="eyebrow">PERSONAL TIME JOURNAL · V3.5</div><h1>{tab==='today'?'今日概览':tab==='planlog'||tab==='history'?'时间规划':tab==='stats'?'统计分析':'项目管理'}</h1><EditableSubtitle value={preferences.subtitle} onSave={savePreferences}/>{tab==='today'&&currentStreak>0&&<p className="streak-banner" role="status">已连续达标{currentStreak}天！</p>}</div>
+  <main className="main"><header><div><div className="eyebrow">PERSONAL TIME JOURNAL · V3.5{(tab==='today'||tab==='focus')&&<> · <button type="button" className="icon-btn focus-entry-link" aria-label={tab==='focus'?'退出专注':'专注模式'} title={tab==='focus'?'返回今日概览':'进入专注模式'} aria-pressed={tab==='focus'} onClick={()=>setTab(tab==='focus'?'today':'focus')}>{tab==='focus'?'退出专注':'专注模式'}</button></>}</div>{tab==='focus'?<div className="focus-page-heading"><div ref={setFocusClockContainer} className="focus-header-clock"/><div ref={setFocusStateContainer} className="focus-state-slot"/></div>:<h1>{tab==='today'?'今日概览':tab==='planlog'||tab==='history'?'时间规划':tab==='stats'?'统计分析':'项目管理'}</h1>}{tab!=='focus'&&<EditableSubtitle value={preferences.subtitle} onSave={savePreferences}/>}{tab==='today'&&currentStreak>0&&<p className="streak-banner" role="status">已连续达标{currentStreak}天！</p>}</div>
    <div className="header-controls">
     <div className="backup-actions">
      {tab==='today'&&<button type="button" className="secondary mindfulness-trigger" aria-label={mindfulness.savePending?'重试保存正念记录':'正念音频'}
@@ -507,10 +513,14 @@ function App(){
       🧘{mindfulnessClock&&<span className="mindfulness-elapsed" aria-hidden="true">{mindfulnessClock}</span>}
      </button>}
      <PomodoroTimer available={tab==='today'||tab==='planlog'} categories={categories} recordFocus={recordFocus}
-      plannedTodos={unfinishedPlannedActivities} quickTodos={unfinishedQuickTodos}/>
+      plannedTodos={unfinishedPlannedActivities} quickTodos={unfinishedQuickTodos}
+      inline={tab==='focus'} inlineContainer={focusTimerContainer} clockContainer={focusClockContainer} stateContainer={focusStateContainer} confirmationContainer={focusConfirmationContainer}
+      intentContainer={focusIntentContainer} intentHistory={pomodoroHistory?.archive} today={today}
+      onExpandTodos={focusTodosCollapsed?()=>setFocusTodosCollapsed(false):undefined}/>
      {tab==='project-planning'?<button type="button" className="primary" aria-expanded={showProjectCreate} onClick={()=>setShowProjectCreate(old=>!old)}><Plus size={18}/> 新建项目</button>:
-      !(tab==='history'&&historyView==='week')&&<button className="primary" onClick={()=>openNew()}><Plus size={18}/> 添加记录</button>}
+      tab!=='focus'&&!(tab==='history'&&historyView==='week')&&<button className="primary" onClick={()=>openNew()}><Plus size={18}/> 添加记录</button>}
     </div>
+    {tab==='focus'&&<div ref={setFocusTimerContainer} className="focus-timer-slot"/>}
     {tab==='today'&&<RecordPresetButtons presets={recordPresets.filter(preset=>preset.showShortcut!==false)} onSelect={openNew} shortcut/>}
     {mindfulness.message&&<p className="import-help" role="status">{mindfulness.message}</p>}
    </div>
@@ -535,6 +545,15 @@ function App(){
     <p>熟悉记录后，可以在首页设置每日工作目标和待办，用「快捷打卡」记录习惯完成次数与每周进度，也可以在「心愿奖励」设置与查看奖励规则。大型任务可以在「项目管理」中进行分轮规划，并从今日计划选择需要推进的活动。</p>
     <div className="actions"><button className="primary" onClick={()=>{setShowGuide(false);openNew()}}>添加第一条记录</button></div>
   </section></div>}
+  {tab==='focus'&&<>
+  <div ref={setFocusConfirmationContainer} className="focus-confirmation-slot"/>
+  <div className={`grid focus-page-grid${focusTodosCollapsed?' todos-collapsed':''}`}>
+   <div id="focus-todo-panel" className="focus-todo-slot" hidden={focusTodosCollapsed}>
+    <TodoList key={`focus-${today}`} activityPlan={activityPlan} items={todos[today]||[]} viewFirst onChange={items=>saveTodos(items,today)} onCollapse={()=>setFocusTodosCollapsed(true)}/>
+   </div>
+   <div ref={setFocusIntentContainer} className="focus-intent-slot"/>
+  </div>
+  </>}
   {tab==='today'&&<>
    <div className="topline overview-date-toolbar">
     <div className="overview-date-controls">
