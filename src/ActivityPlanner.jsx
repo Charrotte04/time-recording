@@ -312,7 +312,7 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
     </ol>
     {!planning&&rows.some(({activity})=>activity.exploratory||activity.estimateRounds?.length>0)&&
       <div className="pomodoro-round-legend" aria-label="时间格颜色">
-        {[['#77bdaa','首次'],['#dba45a','二次'],['#a78bfa','三次'],['#76b8fa','探索']].map(([color,label])=>
+        {[['var(--c-77bdaa)','首次'],['var(--c-dba45a)','二次'],['var(--c-a78bfa)','三次'],['var(--c-76b8fa)','探索']].map(([color,label])=>
           <span key={label}><i style={{'--legend-color':color}} aria-hidden="true"/>{label}</span>)}
       </div>}
     {!planning&&<dialog ref={detailDialog} className="modal activity-details-dialog" aria-label="活动详情"

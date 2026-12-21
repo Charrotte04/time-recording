@@ -21,8 +21,8 @@ export default function CategoryTrend({records,categories,date,segmentsForDay}){
   </div>
   <p className="trend-range">{days[0]} 至 {days.at(-1)}</p>
   {active.length?<div className="trend-chart"><ResponsiveContainer width="100%" height={300}><LineChart data={data} margin={{top:12,right:15,left:-18,bottom:4}}>
-   <CartesianGrid stroke="#263044" vertical={false}/><XAxis dataKey="date" stroke="#8f9ab0" tick={{fontSize:11}} minTickGap={18} interval="preserveStartEnd" tickFormatter={value=>period==='month'?String(Number(value.slice(8))):`${Number(value.slice(5,7))}/${Number(value.slice(8))}`}/><YAxis stroke="#8f9ab0" tick={{fontSize:11}} domain={[0,'auto']}/>
-   <Tooltip contentStyle={{backgroundColor:'rgba(20,28,45,.91)',border:'1px solid rgba(150,165,195,.32)',borderRadius:10,boxShadow:'0 6px 18px #0004',backdropFilter:'blur(6px)',color:'#e8ecf5'}} labelStyle={{color:'#e8ecf5'}} formatter={pretty}/><Legend wrapperStyle={{fontSize:12,paddingTop:12}}/>
+   <CartesianGrid stroke="var(--c-263044)" vertical={false}/><XAxis dataKey="date" stroke="var(--c-8f9ab0)" tick={{fontSize:11}} minTickGap={18} interval="preserveStartEnd" tickFormatter={value=>period==='month'?String(Number(value.slice(8))):`${Number(value.slice(5,7))}/${Number(value.slice(8))}`}/><YAxis stroke="var(--c-8f9ab0)" tick={{fontSize:11}} domain={[0,'auto']}/>
+   <Tooltip contentStyle={{backgroundColor:'var(--c-141c2de8)',border:'1px solid var(--c-96a5c352)',borderRadius:10,boxShadow:'0 6px 18px #0004',backdropFilter:'blur(6px)',color:'var(--c-e8ecf5)'}} labelStyle={{color:'var(--c-e8ecf5)'}} formatter={pretty}/><Legend wrapperStyle={{fontSize:12,paddingTop:12}}/>
    {active.map(c=><Line key={c.id} dataKey={`c${categories.findIndex(x=>x.id===c.id)}`} name={c.name} stroke={c.color} strokeWidth={2} type="linear" dot={{r:3,fill:c.color,strokeWidth:0}} activeDot={{r:5}} isAnimationActive={false}/>)}
   </LineChart></ResponsiveContainer></div>:<div className="empty">请在「显示分类」中勾选至少一个分类。</div>}
  </section>
