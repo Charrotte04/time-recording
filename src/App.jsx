@@ -5,6 +5,7 @@ import IncrementalActivities from './IncrementalActivities.jsx'
 import {activitiesForDate,returnUnfinishedActivities} from './activityPlanning.js'
 import {outlineRows} from './activityOutline.js'
 import Checkins from './Checkins.jsx'
+import Inbox from './Inbox.jsx'
 import RoutineTrend from './RoutineTrend.jsx'
 import CategoryTrend from './CategoryTrend.jsx'
 import CategoryDurationTrend, {CategoryDurationPicker} from './CategoryDurationTrend.jsx'
@@ -13,7 +14,7 @@ import {PREFERENCES_KEY,loadPreferences,validatePreferences,DEFAULT_SUBTITLE} fr
 import TemporalInput, {withStartTime} from './TemporalInput.jsx'
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
-import { BedDouble, BookOpen, BrushCleaning, Dumbbell, Gamepad2, Utensils, Plus, Clock3, BriefcaseBusiness, ChartNoAxesCombined, Trash2, Pencil, Download, Settings, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Columns3 } from 'lucide-react'
+import { BedDouble, BookOpen, BrushCleaning, Dumbbell, Gamepad2, Utensils, Plus, Clock3, BriefcaseBusiness, ChartNoAxesCombined, Trash2, Pencil, Download, Settings, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Columns3, ListChecks } from 'lucide-react'
 import './App.css'
 import CategoryManager from './CategoryManager.jsx'
 import ProjectManager from './ProjectManager.jsx'
@@ -161,6 +162,7 @@ function App(){
   }
   const savePlans=plans=>{const next=validatePreferences({...preferences,plans});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
   const saveCheckins=checkins=>{const next=validatePreferences({...preferences,checkins});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
+  const saveInbox=inbox=>{const next=validatePreferences({...preferences,inbox});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
   const saveRoutineSettings=routine=>{const next=validatePreferences({...preferences,routine});localStorage.setItem(PREFERENCES_KEY,JSON.stringify(next));setPreferences(next)}
   const saveDurationCategories=durationCategoryIds=>{
     const next=validatePreferences({...preferences,durationCategoryIds})
@@ -182,7 +184,7 @@ function App(){
   const [goalRevision,setGoalRevision]=useState(0)
   const saveRewards=next=>{localStorage.setItem(REWARD_KEY,JSON.stringify(next));setRewards(next)}
   const [restoreSettings,setRestoreSettings]=useState(false)
-  const [tab,setTab]=useState('today')
+  const [tab,setTab]=useState('inbox')
   const [focusTimerContainer,setFocusTimerContainer]=useState(null)
   const [focusClockContainer,setFocusClockContainer]=useState(null)
   const [focusStateContainer,setFocusStateContainer]=useState(null)
@@ -193,7 +195,7 @@ function App(){
   const [selectedPlanningProject,setSelectedPlanningProject]=useState(null)
   const [historyView,setHistoryView]=useState('month')
   const journalPreferences=useMemo(()=>pomodoroHistory?.archive?{...preferences,pomodoroHistory:pomodoroHistory.archive}:preferences,[preferences,pomodoroHistory])
-  const cloudSnapshot=useMemo(()=>({records,categories,projects,deliverables,goals,todos,rewards,...(journalPreferences.subtitle!==DEFAULT_SUBTITLE||journalPreferences.routine||journalPreferences.checkins||journalPreferences.plans||journalPreferences.activityPlanning||journalPreferences.calendarEvents||journalPreferences.durationCategoryIds?.length||journalPreferences.mergedPomodoroDates?.length||journalPreferences.pomodoroHistory?{preferences:journalPreferences}:{})}),[records,categories,projects,deliverables,goals,todos,rewards,journalPreferences])
+  const cloudSnapshot=useMemo(()=>({records,categories,projects,deliverables,goals,todos,rewards,...(journalPreferences.subtitle!==DEFAULT_SUBTITLE||journalPreferences.routine||journalPreferences.checkins||journalPreferences.inbox||journalPreferences.plans||journalPreferences.activityPlanning||journalPreferences.calendarEvents||journalPreferences.durationCategoryIds?.length||journalPreferences.mergedPomodoroDates?.length||journalPreferences.pomodoroHistory?{preferences:journalPreferences}:{})}),[records,categories,projects,deliverables,goals,todos,rewards,journalPreferences])
   const cloudSync=useCloudSync(cloudSnapshot,next=>{
     const {pomodoroHistory:archive,...nextPreferences}=next.preferences||{subtitle:DEFAULT_SUBTITLE}
     const entries=[[KEY,next.records],[CATEGORY_KEY,next.categories],[PROJECT_KEY,next.projects],[DELIVERABLE_KEY,next.deliverables],[GOAL_KEY,next.goals],[TODO_KEY,next.todos],[REWARD_KEY,next.rewards],[PREFERENCES_KEY,nextPreferences]]
@@ -483,7 +485,7 @@ function App(){
       }}/>}
       <label>日期（活动开始的日期）<TemporalInput required type="date" value={form.date} onChange={e=>{setForm({...form,date:e.target.value});setError('')}}/></label>{recordTimeFields}<label className="midnight-option"><input type="checkbox" checked={form.end==='24:00'} onChange={e=>{setForm({...form,end:e.target.checked?'24:00':'00:00'});setError('')}}/>结束于当日 24:00（次日零点）</label><div className="duration-preview">自动计算时长：{form.start===form.end?'请设置不同的开始与结束时间':pretty(duration(form))} {form.end<form.start?' · 跨午夜，自动分配到两天':''}</div><label>分类<select value={form.category} onChange={e=>{const category=e.target.value;setForm({...form,category,coreMinutes:categoryInfo(category)?.kind==='core'?'':0,...(!isResearch(category)?{deliverableId:''}:{})});setError('')}}>{categories.map(c=><option key={c.id} value={c.name}>{c.name}</option>)}</select></label>{isResearch(form.category)&&<label>项目<select value={form.project||UNASSIGNED_PROJECT} onChange={e=>setForm({...form,project:e.target.value,deliverableId:''})}>{projects.filter(p=>!p.archived||p.name===originalProject).map(p=><option key={p.id} value={p.name}>{p.name}{p.archived?'（已归档）':''}</option>)}</select></label>}
  {categoryInfo(form.category)?.kind==='core'&&<><label>其中{coreCategory.name}（分钟）<input aria-label={`${coreCategory.name}分钟数`} required type="number" min="0" max={duration(form)} step="1" placeholder="例如：45" value={recordCoreMinutes??''} onChange={e=>{setForm({...form,coreMinutes:e.target.value});setError('')}}/></label><div className="duration-preview">总工作 {duration(form)} 分钟 · {coreCategory.name} {recordCoreMinutes===''?'待填写':recordCoreMinutes} 分钟 · {auxCategory.name} {recordCoreMinutes===''?'待计算':Math.max(0,duration(form)-Number(recordCoreMinutes))} 分钟。跨午夜时按每天时长比例分配。</div></>}{categoryInfo(form.category)?.kind==='research'&&<div className="duration-preview">全部 {duration(form)} 分钟计入辅助工作。</div>}<label>备注（可选）<textarea rows="2" value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></label>{error&&<div className="form-error" role="alert">{error}</div>}</div><div className="actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>取消</button><button className="primary" type="submit">保存记录</button></div></form></div>)
-  return <div className={`app${tab==='focus'?' app-focus-mode':''}`}><aside className="sidebar"><div className="brand"><span className="brand-icon">◷</span><div><strong>时间账本</strong><small>记录时间，观察生活{SHOW_USAGE_GUIDE&&<> · <button type="button" className="guide-link" onClick={()=>setShowGuide(true)}>使用指南</button></>}<span className="sidebar-account account-indicator"><button type="button" className="account-status-link" aria-label={cloudSync.session?"已登录，打开账号同步":"未登录，打开登录或注册"} onClick={()=>setShowAccount(true)}>{cloudSync.session?'（已登录）':'（未登录）'}</button></span></small></div></div><nav>{[['today',Clock3,'今日概览'],['planlog',Columns3,'时间规划'],['project-planning',ClipboardList,'项目管理'],['stats',ChartNoAxesCombined,'统计分析']].map(([id,Icon,label])=><button key={id} className={`nav-btn ${tab===id||(id==='today'&&tab==='focus')||(id==='planlog'&&tab==='history')?'active':''}`} onClick={()=>{setShowProjectCreate(false);setSelectedPlanningProject(null);setTab(id)}}><Icon size={18}/>{label}</button>)}<div className="management-settings">
+  return <div className={`app${tab==='focus'?' app-focus-mode':''}`}><aside className="sidebar"><div className="brand"><span className="brand-icon">◷</span><div><strong>时间账本</strong><small>记录时间，观察生活{SHOW_USAGE_GUIDE&&<> · <button type="button" className="guide-link" onClick={()=>setShowGuide(true)}>使用指南</button></>}<span className="sidebar-account account-indicator"><button type="button" className="account-status-link" aria-label={cloudSync.session?"已登录，打开账号同步":"未登录，打开登录或注册"} onClick={()=>setShowAccount(true)}>{cloudSync.session?'（已登录）':'（未登录）'}</button></span></small></div></div><nav>{[['inbox',ListChecks,'待办事项'],['today',Clock3,'今日概览'],['planlog',Columns3,'时间规划'],['project-planning',ClipboardList,'项目管理'],['stats',ChartNoAxesCombined,'统计分析']].map(([id,Icon,label])=><button key={id} className={`nav-btn ${tab===id||(id==='today'&&tab==='focus')||(id==='planlog'&&tab==='history')?'active':''}`} onClick={()=>{setShowProjectCreate(false);setSelectedPlanningProject(null);setTab(id)}}><Icon size={18}/>{label}</button>)}<div className="management-settings">
     <button type="button" className="nav-btn management-toggle" aria-expanded={managementOpen} aria-controls="management-links" onClick={()=>setManagementOpen(open=>!open)}>
       <Settings size={18} aria-hidden="true"/>管理设置<ChevronDown size={14} aria-hidden="true"/>
     </button>
@@ -495,7 +497,7 @@ function App(){
       <button className="nav-btn" onClick={()=>setShowAccount(true)}>账号同步</button>
     </div>
   </div></nav><div className="sidebar-bottom">{cloudSync.enabled?'本地保存 · 云同步已启用':'本地保存 · 云同步未启用'}<br/>{cloudSync.preview?'同步有待确认内容，请打开账号同步':'建议定期导出备份'}</div></aside>
-  <main className="main"><header><div><div className="eyebrow">PERSONAL TIME JOURNAL · V3.5{(tab==='today'||tab==='focus')&&<> · <button type="button" className="icon-btn focus-entry-link" aria-label={tab==='focus'?'退出专注':'专注模式'} title={tab==='focus'?'返回今日概览':'进入专注模式'} aria-pressed={tab==='focus'} onClick={()=>setTab(tab==='focus'?'today':'focus')}>{tab==='focus'?'退出专注':'专注模式'}</button></>}</div>{tab==='focus'?<div className="focus-page-heading"><div ref={setFocusClockContainer} className="focus-header-clock"/><div ref={setFocusStateContainer} className="focus-state-slot"/></div>:<h1>{tab==='today'?'今日概览':tab==='planlog'||tab==='history'?'时间规划':tab==='stats'?'统计分析':'项目管理'}</h1>}{tab!=='focus'&&<EditableSubtitle value={preferences.subtitle} onSave={savePreferences}/>}{tab==='today'&&currentStreak>0&&<p className="streak-banner" role="status">已连续达标{currentStreak}天！</p>}</div>
+  <main className="main"><header><div><div className="eyebrow">PERSONAL TIME JOURNAL · V3.5{(tab==='today'||tab==='focus')&&<> · <button type="button" className="icon-btn focus-entry-link" aria-label={tab==='focus'?'退出专注':'专注模式'} title={tab==='focus'?'返回今日概览':'进入专注模式'} aria-pressed={tab==='focus'} onClick={()=>setTab(tab==='focus'?'today':'focus')}>{tab==='focus'?'退出专注':'专注模式'}</button></>}</div>{tab==='focus'?<div className="focus-page-heading"><div ref={setFocusClockContainer} className="focus-header-clock"/><div ref={setFocusStateContainer} className="focus-state-slot"/></div>:<h1>{tab==='inbox'?'待办事项':tab==='today'?'今日概览':tab==='planlog'||tab==='history'?'时间规划':tab==='stats'?'统计分析':'项目管理'}</h1>}{tab!=='focus'&&<EditableSubtitle value={preferences.subtitle} onSave={savePreferences}/>}{tab==='today'&&currentStreak>0&&<p className="streak-banner" role="status">已连续达标{currentStreak}天！</p>}</div>
    <div className="header-controls">
     <div className="backup-actions">
      <PomodoroTimer available={tab==='today'||tab==='planlog'} categories={categories} recordFocus={recordFocus}
@@ -538,6 +540,7 @@ function App(){
    <div ref={setFocusIntentContainer} className="focus-intent-slot"/>
   </div>
   </>}
+  {tab==='inbox'&&<Inbox data={preferences.inbox} onChange={saveInbox}/>}
   {tab==='today'&&<>
    <div className="topline overview-date-toolbar">
     <div className="overview-date-controls">

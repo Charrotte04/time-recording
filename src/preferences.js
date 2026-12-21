@@ -2,6 +2,7 @@ import {readLegacyActivityPlanning,validateActivityPlanning} from './activityPla
 import {validateCalendarEvents} from './historyCalendar.js'
 import {validatePlans} from './plans.js'
 import {validateCheckins} from './checkins.js'
+import {validateInbox} from './inbox.js'
 import {validatePomodoroHistory} from './pomodoro.js'
 export const PREFERENCES_KEY='time-recording-preferences-v1'
 const ACTIVITY_MIGRATION_KEY='time-recording-activity-planning-migrated-v1'
@@ -25,7 +26,7 @@ export function validatePreferences(value){
   if(routine.sleepTargetHours!==undefined&&(typeof routine.sleepTargetHours!=='number'||!Number.isFinite(routine.sleepTargetHours)||routine.sleepTargetHours<=0||routine.sleepTargetHours>24))throw new Error('目标睡眠时长应大于 0 且不超过 24 小时。')
   if(routine.sleepMode!==undefined&&!['longest','all'].includes(routine.sleepMode))throw new Error('睡眠统计方式无效。')
  }
- return {subtitle:value.subtitle.trim(),...(pomodoroHistory!==undefined?{pomodoroHistory:validatePomodoroHistory(pomodoroHistory)}:{}),...(durationCategoryIds!==undefined?{durationCategoryIds:[...durationCategoryIds]}:{}),...(mergedPomodoroDates!==undefined?{mergedPomodoroDates:[...mergedPomodoroDates].sort()}:{}),...(value.calendarEvents!==undefined?{calendarEvents:validateCalendarEvents(value.calendarEvents)}:{}),...(value.plans!==undefined?{plans:validatePlans(value.plans)}:{}),...(value.activityPlanning!==undefined?{activityPlanning:validateActivityPlanning(value.activityPlanning)}:{}),...(value.checkins!==undefined?{checkins:validateCheckins(value.checkins)}:{}),...(routine!==undefined?{routine:structuredClone(routine)}:{})}
+ return {subtitle:value.subtitle.trim(),...(pomodoroHistory!==undefined?{pomodoroHistory:validatePomodoroHistory(pomodoroHistory)}:{}),...(durationCategoryIds!==undefined?{durationCategoryIds:[...durationCategoryIds]}:{}),...(mergedPomodoroDates!==undefined?{mergedPomodoroDates:[...mergedPomodoroDates].sort()}:{}),...(value.calendarEvents!==undefined?{calendarEvents:validateCalendarEvents(value.calendarEvents)}:{}),...(value.plans!==undefined?{plans:validatePlans(value.plans)}:{}),...(value.activityPlanning!==undefined?{activityPlanning:validateActivityPlanning(value.activityPlanning)}:{}),...(value.checkins!==undefined?{checkins:validateCheckins(value.checkins)}:{}),...(value.inbox!==undefined?{inbox:validateInbox(value.inbox)}:{}),...(routine!==undefined?{routine:structuredClone(routine)}:{})}
 }
 export function loadPreferences(storage=globalThis.localStorage){
  let preferences
