@@ -1,1 +1,1 @@
-html{min-width:0}body{min-height:100vh}#root{min-height:100vh}
+html{min-width:0;color-scheme:var(--scheme)}body{min-height:100vh}#root{min-height:100vh}

@@ -90,17 +90,17 @@ export default function RoutineTrend({type,records,categories,goals,date,setting
        <line x1="0" y1="0" x2="0" y2="7" stroke={durationColor} strokeOpacity=".65" strokeWidth="2"/>
       </pattern>
      </defs>
-     <CartesianGrid stroke="#263044" vertical={false}/>
-     <XAxis dataKey="date" stroke="#8f9ab0" tick={{fontSize:11}} minTickGap={18} interval="preserveStartEnd"
+     <CartesianGrid stroke="var(--c-263044)" vertical={false}/>
+     <XAxis dataKey="date" stroke="var(--c-8f9ab0)" tick={{fontSize:11}} minTickGap={18} interval="preserveStartEnd"
       tickFormatter={v=>period==='month'?String(Number(v.slice(8))):`${Number(v.slice(5,7))}/${Number(v.slice(8))}`}/>
-     <YAxis yAxisId="time" reversed hide={!values.length} stroke="#8f9ab0" tick={{fontSize:11}} width={65}
+     <YAxis yAxisId="time" reversed hide={!values.length} stroke="var(--c-8f9ab0)" tick={{fontSize:11}} width={65}
       domain={[minimum,maximum]} ticks={ticks} tickFormatter={sleep?sleepTimeLabel:routineTimeLabel}/>
      <YAxis yAxisId="duration" orientation="right" stroke={durationColor} tick={{fontSize:11}} width={36}
       domain={[0,'auto']} allowDecimals={false} tickFormatter={v=>`${v}h`}/>
      <Tooltip
       itemSorter={item=>item.dataKey===durationHours?series.length:series.findIndex(s=>s.key===item.dataKey)}
-      contentStyle={{backgroundColor:'rgba(20,28,45,.91)',border:'1px solid rgba(150,165,195,.32)',borderRadius:10,color:'#e8ecf5',fontSize:12}}
-      labelStyle={{color:'#e8ecf5'}} labelFormatter={v=>sleep?`${v} 起床日`:v}
+      contentStyle={{backgroundColor:'var(--c-141c2de8)',border:'1px solid var(--c-96a5c352)',borderRadius:10,color:'var(--c-e8ecf5)',fontSize:12}}
+      labelStyle={{color:'var(--c-e8ecf5)'}} labelFormatter={v=>sleep?`${v} 起床日`:v}
       formatter={(value,_name,item)=>{
        if(item.dataKey===durationHours){
         const duration=item.payload.duration

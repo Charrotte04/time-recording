@@ -57,13 +57,13 @@ export default function CategoryDurationTrend({category,records,categories,date,
   {data.some(day=>day.minutes>0)?<div className="trend-chart">
    <ResponsiveContainer width="100%" height={300}>
     <BarChart data={data} margin={{top:12,right:15,left:0,bottom:4}}>
-     <CartesianGrid stroke="#263044" vertical={false}/>
-     <XAxis dataKey="date" stroke="#8f9ab0" tick={{fontSize:11}} minTickGap={18} interval="preserveStartEnd"
+     <CartesianGrid stroke="var(--c-263044)" vertical={false}/>
+     <XAxis dataKey="date" stroke="var(--c-8f9ab0)" tick={{fontSize:11}} minTickGap={18} interval="preserveStartEnd"
       tickFormatter={day=>period==='month'?String(Number(day.slice(8))):`${Number(day.slice(5,7))}/${Number(day.slice(8))}`}/>
-     <YAxis stroke="#8f9ab0" tick={{fontSize:11}} domain={[0,'auto']} allowDecimals={false} width={42} tickFormatter={formatValue}/>
+     <YAxis stroke="var(--c-8f9ab0)" tick={{fontSize:11}} domain={[0,'auto']} allowDecimals={false} width={42} tickFormatter={formatValue}/>
      <Tooltip cursor={{fill:'rgba(167,139,250,.08)'}}
-      contentStyle={{backgroundColor:'rgba(20,28,45,.91)',border:'1px solid rgba(150,165,195,.32)',borderRadius:10,color:'#e8ecf5',fontSize:12}}
-      labelStyle={{color:'#e8ecf5'}} formatter={minutes=>`${formatValue(minutes)} ${hours?'小时':'分钟'}`}/>
+      contentStyle={{backgroundColor:'var(--c-141c2de8)',border:'1px solid var(--c-96a5c352)',borderRadius:10,color:'var(--c-e8ecf5)',fontSize:12}}
+      labelStyle={{color:'var(--c-e8ecf5)'}} formatter={minutes=>`${formatValue(minutes)} ${hours?'小时':'分钟'}`}/>
      <Bar dataKey="minutes" name={title} fill={category.color} fillOpacity={0.65}
       radius={[4,4,0,0]} maxBarSize={36} isAnimationActive={false}/>
     </BarChart>
