@@ -13,7 +13,7 @@ export function validatePreferences(value){
   mergedPomodoroDates.some(date=>typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
    !Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)||
   new Set(mergedPomodoroDates).size!==mergedPomodoroDates.length)){
-  throw new Error('番茄记录合并日期无效。')
+  throw new Error('计时记录合并日期无效。')
  }
  if(durationCategoryIds!==undefined&&(!Array.isArray(durationCategoryIds)||
   durationCategoryIds.some(id=>typeof id!=='string'||!id.trim())||new Set(durationCategoryIds).size!==durationCategoryIds.length)){

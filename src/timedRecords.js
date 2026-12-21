@@ -5,10 +5,8 @@ import {absoluteInterval,DAY_MINUTES} from './recordIntervals.js'
 
 const MINUTE_MS=60_000
 export const POMODORO_RECORD_PREFIX='pomodoro:'
-export const MINDFULNESS_RECORD_PREFIX='mindfulness:'
 
-export const isTimedRecord=record=>typeof record?.id==='string'&&
- (record.id.startsWith(POMODORO_RECORD_PREFIX)||record.id.startsWith(MINDFULNESS_RECORD_PREFIX))
+export const isTimedRecord=record=>typeof record?.id==='string'&&record.id.startsWith(POMODORO_RECORD_PREFIX)
 
 function localIntervals(startedAt,finishedAt){
  const intervals=[]

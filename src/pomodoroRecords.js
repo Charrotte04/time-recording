@@ -4,13 +4,20 @@ import {POMODORO_PHASES} from './pomodoro.js'
 import {addTimedRecords,POMODORO_RECORD_PREFIX} from './timedRecords.js'
 import {absoluteInterval,DAY_MINUTES} from './recordIntervals.js'
 
-export const POMODORO_FOCUS_TITLE_PREFIX='番茄专注'
+export const POMODORO_FOCUS_TITLE_PREFIX='计时'
+// Records saved before the rename keep the title they were stored with.
+const LEGACY_FOCUS_TITLE_PREFIX='番茄专注'
+// The goal part of a timer record's title, or null for any other title.
+export const focusTitleGoal=title=>{
+ const prefix=[POMODORO_FOCUS_TITLE_PREFIX,LEGACY_FOCUS_TITLE_PREFIX].find(item=>title.startsWith(`${item}：`))
+ return prefix?title.slice(prefix.length+1):null
+}
 
 export function addPomodoroRecords(records,categories,focus,goal,categoryId){
  const category=categories.find(item=>item.id===categoryId)??categories.find(isUncategorized)
  const earliest=focus.finishedAt-POMODORO_PHASES.focus.minutes*60_000
  const startedAt=Number.isFinite(focus.startedAt)?Math.max(earliest,focus.startedAt):earliest
- const title=goal?`${POMODORO_FOCUS_TITLE_PREFIX}：${goal}`:'番茄计时'
+ const title=goal?`${POMODORO_FOCUS_TITLE_PREFIX}：${goal}`:POMODORO_FOCUS_TITLE_PREFIX
  const id=POMODORO_RECORD_PREFIX+focus.id
  if(Number.isFinite(focus.extensionFrom))return extendPomodoroRecord(records,{
   id,title,category,startedAt:focus.extensionFrom,finishedAt:focus.confirmedAt,

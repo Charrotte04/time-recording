@@ -107,9 +107,9 @@ export function validateActivityPlanning(planning) {
     if (!dateKey(date)||!object(day)) throw new Error('活动规划的日期无效。')
     if (day.activities!==undefined) checkActivities(day.activities,true,seen)
     if (day.reviewActivities!==undefined) checkActivities(day.reviewActivities,true,new Set())
-    if (day.budget!==undefined&&!budgetValid(day.budget)) throw new Error('番茄容量设置无效。')
-    if (day.groupBudgets!==undefined&&!groupBudgetsValid(day.groupBudgets)) throw new Error('分组番茄预算无效。')
-    if (day.reviewGroupBudgets!==undefined&&!groupBudgetsValid(day.reviewGroupBudgets)) throw new Error('回顾分组番茄预算无效。')
+    if (day.budget!==undefined&&!budgetValid(day.budget)) throw new Error('时间格容量设置无效。')
+    if (day.groupBudgets!==undefined&&!groupBudgetsValid(day.groupBudgets)) throw new Error('分组时间格预算无效。')
+    if (day.reviewGroupBudgets!==undefined&&!groupBudgetsValid(day.reviewGroupBudgets)) throw new Error('回顾分组时间格预算无效。')
   }
   return structuredClone(planning)
 }

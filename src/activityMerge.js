@@ -40,7 +40,7 @@ export function restoreMergedActivities(activity, sources, assignments) {
   const available = new Set(sources.map(source=>source.id))
   if (assignments.length!==completed.length ||
       assignments.some(id=>id!==KEEP_MERGED&&!available.has(id))) {
-    throw new Error('请为每个已完成的番茄选择一项活动，或留在合并项。')
+    throw new Error('请为每个已完成的时间格选择一项活动，或留在合并项。')
   }
 
   const allocated = new Map()

@@ -128,7 +128,7 @@ export default function ProjectActivityTree({project,progress,activeRound=0,onCh
             {editor?.kind==='rename'&&editor.id===row.id?editForm('rename'):
               onChange?<button type="button" className="project-tree-title" onClick={()=>openEditor('rename',row.id,row.title)}>{row.title}</button>:<span className="project-tree-title">{row.title}</span>}
             {!context&&<>{onToggleDone?<button type="button" className="project-tree-status project-tree-status-toggle" aria-pressed={task.done}
-              aria-label={`${task.done?'恢复未完成':'标记完成'}：${row.title}`} title={task.done?'点击恢复未完成':'点击标记完成'} onClick={()=>onToggleDone(row.id,!task.done)}>{statusLabel}</button>:<span className="project-tree-status">{statusLabel}</span>}{task.pomodoros>0&&<span className="incremental-task-tomatoes">🍅 {task.pomodoros}</span>}</>}
+              aria-label={`${task.done?'恢复未完成':'标记完成'}：${row.title}`} title={task.done?'点击恢复未完成':'点击标记完成'} onClick={()=>onToggleDone(row.id,!task.done)}>{statusLabel}</button>:<span className="project-tree-status">{statusLabel}</span>}{task.pomodoros>0&&<span className="incremental-task-tomatoes" title="时间格">{task.pomodoros} 格</span>}</>}
             {available&&<button type="button" className="icon-btn project-pick-arrow" aria-label={'选入今日顺序：'+row.title} title="选入今日顺序" onClick={()=>onSchedule([row.id])}><ArrowRight size={16}/></button>}
             {onChange&&<div className="project-tree-row-tools"><button type="button" className="icon-btn" title="添加子活动" aria-label={'添加子活动：'+row.title}
               onClick={()=>openEditor('add',row.id)}><Plus size={15}/></button>

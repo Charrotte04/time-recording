@@ -36,9 +36,9 @@ function WeeklySummary({elapsed,pomodoros,ratings,history,records,categories,pla
     <div className="card-title"><h2 id={titleId}>本周汇总</h2></div>
     <div className="weekly-summary-metrics">
       <div className="weekly-summary-metric">
-        <h3><Timer size={15} aria-hidden="true"/> 本周番茄</h3>
+        <h3><Timer size={15} aria-hidden="true"/> 本周时间格</h3>
         <strong><span className="pomodoro-metric-count">{pomodoros}</span> <small>个</small></strong>
-        <div className="weekly-summary-detail"><span>日均番茄</span>
+        <div className="weekly-summary-detail"><span>日均时间格</span>
           <span><b>{reviewNumber.format(pomodoros/elapsed.length)}</b> 个</span>
         </div>
         <div className="weekly-summary-detail"><span>总共累计</span>

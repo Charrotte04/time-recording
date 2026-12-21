@@ -442,8 +442,7 @@ button.pomodoro-metric:is(:hover,:focus-visible){border-color:#7664a8}
 .header-account{margin:0;color:#b9acd9;font-size:13px;line-height:1.5;text-align:right;overflow-wrap:anywhere;max-width:100%}
 .header-controls>.backup-actions{justify-content:flex-end}
 .pomodoro-trigger{white-space:nowrap}
-.mindfulness-trigger[aria-pressed=true]{background:#30254a;border-color:#a78bfa}
-.pomodoro-trigger-time,.mindfulness-elapsed{color:#c4b5fd;font-variant-numeric:tabular-nums}
+.pomodoro-trigger-time{color:#c4b5fd;font-variant-numeric:tabular-nums}
 .pomodoro-dialog{width:min(410px,calc(100% - 32px));color:#e8ecf5}
 .pomodoro-dialog::backdrop{background:#0b101bc9}
 .pomodoro-dialog .modal-header{margin-bottom:16px}

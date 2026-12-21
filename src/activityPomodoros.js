@@ -8,7 +8,7 @@ export function activityPomodoroRounds(activity) {
   return rounds.map((round,index)=>({
     ...round,index,marks:round.marks??[],
     color:round.kind==='explore'?'explore':`round-${++number}`,
-    label:round.kind==='explore'?'探索性番茄':`第${['一','二','三'][number-1]}次预估`,
+    label:round.kind==='explore'?'探索性时间格':`第${['一','二','三'][number-1]}次预估`,
   }))
 }
 
