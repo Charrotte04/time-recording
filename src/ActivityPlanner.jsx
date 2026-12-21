@@ -54,7 +54,7 @@ function PomodoroCountPicker({label,value,onChange,groupBudget=false,childTotal,
   const max=groupBudget?Math.max(48,value??0):7
   const current=draft??String(value)
   const valid=/^\d+$/.test(current)&&Number.isSafeInteger(Number(current))&&Number(current)>=min&&Number(current)<=max
-  const tooltip=groupBudget?`整组预算：${value} 个番茄，子活动合计：${childTotal} 个。`:`输入 ${min}–${max} 个番茄`
+  const tooltip=groupBudget?`整组预算：${value} 个时间格，子活动合计：${childTotal} 个。`:`输入 ${min}–${max} 个时间格`
   const save=()=>{
     if(draft===null)return
     if(valid){
@@ -65,7 +65,7 @@ function PomodoroCountPicker({label,value,onChange,groupBudget=false,childTotal,
   }
   return <div className={`activity-planner-estimate${groupBudget?' is-group-budget':''}${exploratory?' is-exploratory':''}`}>
     {onToggleExploration?<button type="button" className="activity-estimate-mode" aria-pressed={Boolean(exploratory)}
-      aria-label={`${label}：探索性番茄`} title={exploratory?'探索性番茄 · 点击切换为常规预估':'点击切换为探索性番茄'}
+      aria-label={`${label}：探索性时间格`} title={exploratory?'探索性时间格 · 点击切换为常规预估':'点击切换为探索性时间格'}
       disabled={locked} onClick={onToggleExploration}>{exploratory?<Compass size={12}/>:<span className="activity-estimate-dot" aria-hidden="true"/>}</button>:
       null}
     <input type="text" inputMode="numeric" aria-label={label} title={tooltip} aria-invalid={!valid&&draft!==null}
@@ -90,7 +90,7 @@ function ActivityEstimate({activity,onChange}) {
     onChange(activity.id,{estimate,marks,extra})
   }
 
-  return <PomodoroCountPicker label={`${activity.title}的番茄预估`}
+  return <PomodoroCountPicker label={`${activity.title}的时间格预估`}
     value={activity.estimate} onChange={value=>changeEstimate(Number(value))}
     exploratory={activity.exploratory} locked={Boolean(activity.estimateRounds?.length)}
     onToggleExploration={()=>onChange(activity.id,{exploratory:!activity.exploratory})}/>
@@ -191,7 +191,7 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
   }
 
   return <>
-    <ol className={`activity-planner-list activity-planner-queue${planning?' has-estimate-column':''}`} aria-label="已安排的番茄活动">
+    <ol className={`activity-planner-list activity-planner-queue${planning?' has-estimate-column':''}`} aria-label="已安排时间格的活动">
       {rows.filter(row=>!hidden.has(row.activity.id)).map(row=>{
         const {activity,parent,depth,hasChildren} = row
         const source = parent??splitSource(activity)
@@ -214,7 +214,7 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
           className={`${classes}${isDone?' activity-task-done':''}`}
           style={{'--activity-indent':`${depth*14}px`}}>
         <div className="activity-planner-name">
-          {planning&&(hasChildren?<PomodoroCountPicker label={`${activity.title}的番茄预算`}
+          {planning&&(hasChildren?<PomodoroCountPicker label={`${activity.title}的时间格预算`}
             value={budget.total} childTotal={budget.children}
             onChange={value=>onGroupBudgetChange(outlineBudgetKey(activity),value)} groupBudget/>:
             activity.retainedMerge?<span className="activity-estimate-placeholder" aria-hidden="true"/>:
@@ -257,25 +257,25 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
             {activity.retainedMerge&&<small>保留的合并记录</small>}
           </div>
         </div>
-        {!planning&&(!hasChildren||Boolean(completedActivityEstimate(activity)||activity.extra))&&<div className="planned-todo-marks" role="group" aria-label={`${activity.title}的番茄进度`}>
+        {!planning&&(!hasChildren||Boolean(completedActivityEstimate(activity)||activity.extra))&&<div className="planned-todo-marks" role="group" aria-label={`${activity.title}的时间格进度`}>
           {rounds.flatMap(round=>Array.from({length:round.estimate},(_,slot)=>{
             const checked=round.marks.includes(slot)
-            const label=round.index===0?`番茄 ${slot+1}`:`${round.label} · 番茄 ${slot+1}`
+            const label=round.index===0?`时间格 ${slot+1}`:`${round.label} · 时间格 ${slot+1}`
             return <button key={`${round.index}-${slot}`} type="button" data-round={round.color}
               aria-label={`${activity.title}：${label}`}
-              title={`${round.label} · 番茄 ${slot+1}`} aria-pressed={checked} disabled={activity.retainedMerge} onClick={()=>mark(activity,round,slot)}>
+              title={`${round.label} · 时间格 ${slot+1}`} aria-pressed={checked} disabled={activity.retainedMerge} onClick={()=>mark(activity,round,slot)}>
               {checked&&<X size={12} aria-hidden="true"/>}
             </button>
           }))}
           {Array.from({length:activity.extra??0},(_,slot)=><button key={`extra-${slot}`} type="button"
-            className="planned-todo-extra" aria-pressed="true" disabled={activity.retainedMerge} title={`额外番茄 ${slot+1}`}
-            aria-label={`${activity.title}：撤销额外番茄 ${slot+1}`}
+            className="planned-todo-extra" aria-pressed="true" disabled={activity.retainedMerge} title={`额外时间格 ${slot+1}`}
+            aria-label={`${activity.title}：撤销额外时间格 ${slot+1}`}
             onClick={()=>update(activity.id,{extra:activity.extra-1})}>
             <X size={12} aria-hidden="true"/>
           </button>)}
           {!row.done&&!activity.retainedMerge&&canAddRound&&<button type="button" className="planned-todo-add-extra"
-            title={explorationOnly?'添加探索性番茄':'重新预估'}
-            aria-label={`${activity.title}：${explorationOnly?'添加探索性番茄':'重新预估'}`}
+            title={explorationOnly?'添加探索性时间格':'重新预估'}
+            aria-label={`${activity.title}：${explorationOnly?'添加探索性时间格':'重新预估'}`}
             onClick={()=>openEstimate(activity)}>
             <Plus size={12} aria-hidden="true"/>
           </button>}
@@ -311,7 +311,7 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
       </li>})}
     </ol>
     {!planning&&rows.some(({activity})=>activity.exploratory||activity.estimateRounds?.length>0)&&
-      <div className="pomodoro-round-legend" aria-label="番茄方格颜色">
+      <div className="pomodoro-round-legend" aria-label="时间格颜色">
         {[['#77bdaa','首次'],['#dba45a','二次'],['#a78bfa','三次'],['#76b8fa','探索']].map(([color,label])=>
           <span key={label}><i style={{'--legend-color':color}} aria-hidden="true"/>{label}</span>)}
       </div>}
@@ -332,7 +332,7 @@ export function PlannedTodos({activityPlan, planning = false, editingStructure =
       </div>
       {estimateActivity&&<form onSubmit={saveEstimate}>
         <strong>{estimateActivity.title}</strong>
-        <label>接下来还需要几个番茄
+        <label>接下来还需要几个时间格
           <select value={estimateDraft.count} onChange={e=>setEstimateDraft({...estimateDraft,count:Number(e.target.value)})}>
             {Array.from({length:7},(_,index)=>index+1).map(count=><option key={count} value={count}>{count}</option>)}
           </select>
@@ -512,8 +512,8 @@ function ActivityPlanner({capacity,activityPlan,onOpenProjects}) {
   const splitEndIndex=splitRowIndex>=0?subtreeEnd(splitRowIndex)-1:-1
   const total = totalPlannedPomodoros(activities,groupBudgets)
   const overCapacity = capacity===null?0:Math.max(total-capacity,0)
-  const capacityLabel = capacity===null?`已安排 ${total} 个番茄，容量待估计`:
-    `已安排 ${total} 个番茄，容量 ${capacity} 个${overCapacity?`，超出 ${overCapacity} 个`:''}`
+  const capacityLabel = capacity===null?`已安排 ${total} 个时间格，容量待估计`:
+    `已安排 ${total} 个时间格，容量 ${capacity} 个${overCapacity?`，超出 ${overCapacity} 个`:''}`
 
   const setGroupBudget = (id,value) => {
     const amount = Number(value)
@@ -590,7 +590,7 @@ function ActivityPlanner({capacity,activityPlan,onOpenProjects}) {
     }
     if (completedMergeSlots(activity).length!==editor.assignments.length) {
       startUnmerge(activity)
-      setError('番茄进度已变化，请重新确认。')
+      setError('时间格进度已变化，请重新确认。')
       return
     }
     unmerge(activity,editor.sources,editor.assignments)
@@ -847,8 +847,8 @@ function ActivityPlanner({capacity,activityPlan,onOpenProjects}) {
     </div>
     {editor?.kind==='unmerge'&&<form className="activity-planner-editor activity-merge-allocation" onSubmit={saveUnmerge}>
       <h3>拆开合并项</h3>
-      {!editor.distribute&&<p>已完成的 {editor.assignments.length} 个番茄将留在原合并项。</p>}
-      {editor.distribute&&editor.assignments.map((value,index)=><label key={index}>番茄 {index+1}
+      {!editor.distribute&&<p>已完成的 {editor.assignments.length} 个时间格将留在原合并项。</p>}
+      {editor.distribute&&editor.assignments.map((value,index)=><label key={index}>时间格 {index+1}
         <select autoFocus={index===0} value={value}
          onChange={event=>setEditor({...editor,assignments:editor.assignments.map((id,slot)=>slot===index?event.target.value:id)})}>
           <option value={KEEP_MERGED}>留在原合并项</option>

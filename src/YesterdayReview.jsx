@@ -60,12 +60,12 @@ export default function DayReview({date,day,quickTodos,completed,title='昨日�
 
   return <section className={`card yesterday-review${mostPomodoros?' weekly-review-highlight':''}`} aria-labelledby={titleId}>
     <div className="card-title">
-      <h2 id={titleId}>{title}{mostPomodoros&&<span className="weekly-review-badge">🎉 最多番茄</span>}</h2>
+      <h2 id={titleId}>{title}{mostPomodoros&&<span className="weekly-review-badge">🎉 时间格最多</span>}</h2>
       <time dateTime={date}>{date}</time>
     </div>
     <div className="yesterday-review-summary">
-      <span className="review-pomodoro-ratio" role="img" aria-label={`番茄，完成 ${completed??'—'}，计划 ${estimate} 个`}>
-        🍅 <b className={completed===null?undefined:'pomodoro-metric-count'}>{completed??'—'}</b>/{estimate}
+      <span className="review-pomodoro-ratio" role="img" aria-label={`时间格，完成 ${completed??'—'}，计划 ${estimate} 个`}>
+        时间格 <b className={completed===null?undefined:'pomodoro-metric-count'}>{completed??'—'}</b>/{estimate}
       </span>
       {ratings&&<ReviewRatings ratings={ratings} compact/>}
     </div>

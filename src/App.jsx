@@ -39,7 +39,7 @@ import {PROJECT_KEY,loadProjects,includeProjects,normalizeProjectRecords,UNASSIG
 import {CATEGORY_KEY,loadCategories,includeCategories,keepUncategorizedLast,splitHourly,workCategory} from './categories.js'
 import { planImport } from './backup.js'
 import {RECORD_KEY as KEY,DAY_MINUTES as DAY,absoluteInterval} from './recordIntervals.js'
-import {addPomodoroRecords,groupPomodoroSegments,mergedPomodoroGapRecords,POMODORO_FOCUS_TITLE_PREFIX} from './pomodoroRecords.js'
+import {addPomodoroRecords,focusTitleGoal,groupPomodoroSegments,mergedPomodoroGapRecords,POMODORO_FOCUS_TITLE_PREFIX} from './pomodoroRecords.js'
 import {addTimedRecords,POMODORO_RECORD_PREFIX} from './timedRecords.js'
 
 const SHOW_USAGE_GUIDE=false
@@ -409,9 +409,9 @@ function App(){
   const currentStreak=useMemo(()=>calculateRewards(statisticsRecords,categories,goals,rewards,today).streak,[statisticsRecords,categories,goals,rewards,today])
   const datePicker=<RecordCalendar date={date} onChange={setDate} records={statisticsRecords} categories={categories}/>
   const recordTime=(start,end)=><span className="record-time">{timeLabel(start)}<span>—</span>{timeLabel(end)}</span>
-  const recordTitle=r=>r.id?.startsWith(POMODORO_RECORD_PREFIX)&&r.title.startsWith(`${POMODORO_FOCUS_TITLE_PREFIX}：`)?
+  const recordTitle=r=>r.id?.startsWith(POMODORO_RECORD_PREFIX)&&focusTitleGoal(r.title)!==null?
     <><span className="pomodoro-record-tag">{POMODORO_FOCUS_TITLE_PREFIX}</span>{' '}
-    {r.title.slice(POMODORO_FOCUS_TITLE_PREFIX.length+1)}</>:r.title
+    {focusTitleGoal(r.title)}</>:r.title
   const recordMetadata=r=><>
     <span className="dot" style={{background:categoryColor(r.category)}}/>{r.category}
     {r.project&&isResearch(r.category)?` · ${r.project}`:''}

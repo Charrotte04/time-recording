@@ -28,8 +28,8 @@ export default function PomodoroBudget({completed, budget, onBudgetChange}) {
   }
   const {capacity, available} = estimatePomodoroBudget(budget)
 
-  return <section className="card pomodoro-budget" aria-label="番茄容量估算">
-    <h2>番茄容量</h2>
+  return <section className="card pomodoro-budget" aria-label="时间格容量估算">
+    <h2>时间格容量</h2>
     <p aria-live="polite">已选 {selectedBudgetHours(budget)} 小时 · 预计 {capacity} 个 · 可安排 {available} 个 · 当日已确认 {completed ?? '—'} 个</p>
     <div className="pomodoro-budget-timeline">
       <p className="pomodoro-budget-hint">点选空闲时段 · 1 小时 → 0.5 小时 → 取消</p>
@@ -57,16 +57,16 @@ export default function PomodoroBudget({completed, budget, onBudgetChange}) {
     </div>
     <div className="pomodoro-budget-fields">
       <label className="pomodoro-budget-pace">
-        <span>每小时番茄数</span>
+        <span>每小时时间格数</span>
         <input type="range" min="10" max="20" step="1" value={budget.pace}
-          aria-valuetext={`${budget.pace / 10} 个番茄`}
+          aria-valuetext={`${budget.pace / 10} 个时间格`}
           onChange={event => onChange({pace: Number(event.target.value)})}/>
         <output aria-hidden="true">{(budget.pace / 10).toFixed(1)}</output>
       </label>
       <label className="pomodoro-budget-option">
         <input type="checkbox" checked={budget.reservePlanning}
           onChange={event => onChange({reservePlanning: event.target.checked})}/>
-        预留 1 个番茄做计划
+        预留 1 个时间格做计划
       </label>
     </div>
     {status && <p role="alert">{status}</p>}

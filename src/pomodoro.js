@@ -336,7 +336,7 @@ export function validatePomodoroHistory(history){
    Object.entries(history.attempts).some(([id,detail])=>!validHistoryId(id)||!validAttempt(detail))))||
   (history.intents!==undefined&&(!history.intents||typeof history.intents!=='object'||Array.isArray(history.intents)||
    Object.entries(history.intents).some(([id,detail])=>!validHistoryId(id)||!validIntent(detail))))){
-  throw new Error('番茄历史格式无效。')
+  throw new Error('计时历史格式无效。')
  }
  return history
 }

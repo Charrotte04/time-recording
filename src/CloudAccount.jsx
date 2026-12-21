@@ -17,7 +17,7 @@ export default function CloudAccount({onClose,sync,expiredLink}){
  const formatTime=value=>value?new Date(value).toLocaleString(undefined,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'未知（尚未记录）'
  const newer=preview?.localUpdatedAt&&preview?.remote.updatedAt?Math.sign(Date.parse(preview.localUpdatedAt)-Date.parse(preview.remote.updatedAt)):0
  const modeLabel={upload:'本地覆盖云端',restore:'云端覆盖本地',merge:'合并'}
- const conflictLabel=id=>({categories:'分类设置',projects:'项目设置',rewards:'奖励设置',preferences:'个性化设置',activityPlanning:'番茄规划与待整理活动'}[id]||id.replace('records/','记录：').replace('deliverables/','交付任务：').replace('goals/','每日目标：').replace('todos/','待办：'))
+ const conflictLabel=id=>({categories:'分类设置',projects:'项目设置',rewards:'奖励设置',preferences:'个性化设置',activityPlanning:'时间格规划与待整理活动'}[id]||id.replace('records/','记录：').replace('deliverables/','交付任务：').replace('goals/','每日目标：').replace('todos/','待办：'))
  const [confirmError,setConfirmError]=useState('')
  const blockedReason=busy?'正在读取或同步，请稍候。':
   !preview?.journal?'请先完成恢复预览或处理全部合并冲突。':
@@ -141,7 +141,7 @@ export default function CloudAccount({onClose,sync,expiredLink}){
   aria-labelledby="account-clear-title" aria-describedby="account-clear-description"
   onCancel={event=>{if(busy)event.preventDefault()}}>
   <h2 id="account-clear-title">确认清空数据？</h2>
-  <p id="account-clear-description">此操作会清空当前浏览器中的时间账本，包括活动记录、计划、待办、打卡、番茄记录和设置。清空后无法撤销。已同步的数据仍可从云端恢复。</p>
+  <p id="account-clear-description">此操作会清空当前浏览器中的时间账本，包括活动记录、计划、待办、打卡、计时记录和设置。清空后无法撤销。已同步的数据仍可从云端恢复。</p>
   <div className="actions">
    <button className="secondary" type="button" disabled={busy} onClick={()=>clearDataDialog.current.close()}>取消</button>
    <button className="secondary account-clear-button" type="button" disabled={busy||Boolean(session)} onClick={sync.clearLocalData}>{busy?'正在清空…':'确认清空'}</button>

@@ -11,7 +11,7 @@ function ProjectProgress({project,progress}) {
   return <div className="incremental-overview">
     {project.mode!=='regular'&&<span><b>{progress.completedRounds}/{stages.length}</b> 轮完成</span>}
     <span><b>{completed}/{progress.tasks.size}</b> 项完成</span>
-    <span className="project-pomodoro-progress">🍅 <b>{progress.pomodoros}</b> 个</span>
+    <span className="project-pomodoro-progress"><b>{progress.pomodoros}</b> 个时间格</span>
     <span className="project-deadline">DDL <b>{project.dueDate?<time dateTime={project.dueDate}>{project.dueDate}</time>:'—'}</b></span>
   </div>
 }
@@ -194,7 +194,7 @@ export default function IncrementalActivities({activityPlan,initialProjectId,cre
     </div>
     <dialog ref={deleteDialog} className="modal project-delete-dialog" aria-label="确认删除项目">
       <div className="modal-header"><h2>确认删除项目？</h2><button type="button" className="close" aria-label="关闭删除确认" onClick={()=>deleteDialog.current.close()}><X size={17}/></button></div>
-      <p>将永久删除「{project?.title}」的活动树和问卷。已安排的待办、已完成的历史记录和番茄记录会保留。</p>
+      <p>将永久删除「{project?.title}」的活动树和问卷。已安排的待办、已完成的历史记录和计时记录会保留。</p>
       {activityPlan.error&&<p className="form-error" role="alert">{activityPlan.error}</p>}
       <div className="actions"><button type="button" className="secondary" onClick={()=>deleteDialog.current.close()}>取消</button><button type="button" className="secondary project-delete-confirm" onClick={deleteProject}>确认删除</button></div>
     </dialog>
