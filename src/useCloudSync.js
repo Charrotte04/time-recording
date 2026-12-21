@@ -4,7 +4,6 @@ import {cloudClient,accountClient,isPasswordRecovery,finishPasswordRecovery} fro
 import {readJournal,writeJournal} from './syncTransport.js'
 import {clone,mergeJournal,same,validateJournal,directionPlan} from './syncModel.js'
 import {isTimedRecord} from './timedRecords.js'
-import {clearMindfulnessAudio} from './mindfulnessAudioStorage.js'
 import {RECORD_KEY} from './recordIntervals.js'
 import {createEncryption,unlockEncryption,forgetEncryption,changeEncryptionPassphrase} from './journalCrypto.js'
 import {clearJournalStorage,clearLocalJournal,finishLocalLogout,isJournalClearEvent,saveLogoutChoice,shouldClearOnLogout,LOGOUT_EVENT,createSyncSchedule,IDLE_SYNC_INTERVAL} from './localSession.js'
@@ -14,6 +13,12 @@ const LOCAL_TIME='time-recording-local-updated-at-v1'
 const loadLocalTime=()=>{try{const value=localStorage.getItem(LOCAL_TIME);return Number.isFinite(Date.parse(value))?value:null}catch{return null}}
 const DATA_KEYS=new Set(['time-recording-preferences-v1',RECORD_KEY,'time-recording-categories-v1','time-recording-projects-v1','time-recording-deliverables-v1','time-recording-goals-v1','time-recording-todos-v1','time-recording-rewards-v1',META])
 const load=()=>{try{return JSON.parse(localStorage.getItem(META)||'null')}catch{return null}}
+// An audio file saved by the removed mindfulness feature can still be in this browser.
+const clearLegacyAudio=()=>new Promise(resolve=>{
+ if(!globalThis.indexedDB)return resolve()
+ const request=indexedDB.deleteDatabase('time-recording-mindfulness-v1')
+ request.onsuccess=request.onerror=request.onblocked=()=>resolve()
+})
 export function useCloudSync(snapshot,onApply,onTimedRecords){
  const current=useRef(snapshot),apply=useRef(onApply),running=useRef(false),epoch=useRef(0),pending=useRef(false)
  current.current=snapshot;apply.current=onApply
@@ -218,7 +223,7 @@ export function useCloudSync(snapshot,onApply,onTimedRecords){
    if(error)throw error
    if(data.session||sessionRef.current)throw new Error('请退出登录后再清空本地数据。')
    stopLocalSync()
-   await Promise.all([clearDeviceUnlocks(),clearMindfulnessAudio()])
+   await Promise.all([clearDeviceUnlocks(),clearLegacyAudio()])
    if(sessionRef.current)throw new Error('登录状态已变化，请退出登录后重试。')
    clearLocalJournal(window.localStorage,window.sessionStorage)
    window.location.reload()

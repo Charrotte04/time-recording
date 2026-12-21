@@ -141,7 +141,7 @@ export default function CloudAccount({onClose,sync,expiredLink}){
   aria-labelledby="account-clear-title" aria-describedby="account-clear-description"
   onCancel={event=>{if(busy)event.preventDefault()}}>
   <h2 id="account-clear-title">确认清空数据？</h2>
-  <p id="account-clear-description">此操作会清空当前浏览器中的时间账本，包括活动记录、计划、待办、打卡、番茄记录、设置和已选正念音频。清空后无法撤销。已同步的数据仍可从云端恢复。</p>
+  <p id="account-clear-description">此操作会清空当前浏览器中的时间账本，包括活动记录、计划、待办、打卡、番茄记录和设置。清空后无法撤销。已同步的数据仍可从云端恢复。</p>
   <div className="actions">
    <button className="secondary" type="button" disabled={busy} onClick={()=>clearDataDialog.current.close()}>取消</button>
    <button className="secondary account-clear-button" type="button" disabled={busy||Boolean(session)} onClick={sync.clearLocalData}>{busy?'正在清空…':'确认清空'}</button>

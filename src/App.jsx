@@ -28,7 +28,6 @@ import RecordCalendar from './RecordCalendar.jsx'
 import PomodoroTimer, {PomodoroMetric,usePomodoroHistory} from './PomodoroTimer.jsx'
 import {mergePomodoroHistory,pomodoroHistoryStorageEntries,summarizePomodoroRatings} from './pomodoro.js'
 import {POMODORO_HISTORY_EVENT} from './pomodoroStore.js'
-import useMindfulnessAudio from './useMindfulnessAudio.js'
 import TodoList from './TodoList.jsx'
 import {TODO_KEY,loadTodos} from './todos.js'
 import Rewards from './Rewards.jsx'
@@ -41,10 +40,9 @@ import {CATEGORY_KEY,loadCategories,includeCategories,keepUncategorizedLast,spli
 import { planImport } from './backup.js'
 import {RECORD_KEY as KEY,DAY_MINUTES as DAY,absoluteInterval} from './recordIntervals.js'
 import {addPomodoroRecords,groupPomodoroSegments,mergedPomodoroGapRecords,POMODORO_FOCUS_TITLE_PREFIX} from './pomodoroRecords.js'
-import {addTimedRecords,MINDFULNESS_RECORD_PREFIX,POMODORO_RECORD_PREFIX} from './timedRecords.js'
+import {addTimedRecords,POMODORO_RECORD_PREFIX} from './timedRecords.js'
 
 const SHOW_USAGE_GUIDE=false
-const MINDFULNESS_CATEGORY={id:'mindfulness-practice',name:'正念练习',color:'#818cf8',kind:'other'}
 const RECORD_PRESETS=[
   {title:'核心工作',kind:'core',Icon:BriefcaseBusiness},
   {title:'睡觉',categoryId:'休息睡眠',Icon:BedDouble},
@@ -397,15 +395,6 @@ function App(){
   }
   const recordFocus=(focus,goal,categoryId)=>saveTimedRecords((latest,currentCategories)=>
     addPomodoroRecords(latest,currentCategories,focus,goal,categoryId))
-  const recordMindfulness=session=>saveTimedRecords((latest,currentCategories)=>{
-    const existing=currentCategories.find(item=>item.name==='正念')??
-      currentCategories.find(item=>item.name===MINDFULNESS_CATEGORY.name)??currentCategories.find(item=>item.id===MINDFULNESS_CATEGORY.id)
-    const result=addTimedRecords(latest,{...session,id:MINDFULNESS_RECORD_PREFIX+session.id,title:'正念',category:existing??MINDFULNESS_CATEGORY})
-    return existing?result:{...result,newCategory:MINDFULNESS_CATEGORY}
-  })
-  const mindfulness=useMindfulnessAudio(recordMindfulness)
-  const mindfulnessActive=mindfulness.elapsed!==null
-  const mindfulnessClock=mindfulnessActive?`${String(Math.floor(mindfulness.elapsed/60)).padStart(2,'0')}:${String(mindfulness.elapsed%60).padStart(2,'0')}`:null
   const remove=id=>{if(window.confirm('确定删除这条记录吗？'))setRecords(old=>old.filter(r=>r.id!==id))}
   const clearAllRecords=()=>{
     if(!records.length)return
@@ -499,7 +488,6 @@ function App(){
     <div id="management-links" className="management-links" hidden={!managementOpen}>
       <button className="nav-btn" onClick={()=>setShowCategories(true)}>分类管理</button>
       <button className="nav-btn" onClick={()=>setShowProjects(true)}>项目管理</button>
-      <button type="button" className="nav-btn" disabled={mindfulness.busy||mindfulnessActive} onClick={mindfulness.chooseFile}>正念音频</button>
       <button className="nav-btn" onClick={exportJSON}>一键导出</button>
       <button className="nav-btn" onClick={()=>setShowAccount(true)}>账号同步</button>
     </div>
@@ -507,11 +495,6 @@ function App(){
   <main className="main"><header><div><div className="eyebrow">PERSONAL TIME JOURNAL · V3.5{(tab==='today'||tab==='focus')&&<> · <button type="button" className="icon-btn focus-entry-link" aria-label={tab==='focus'?'退出专注':'专注模式'} title={tab==='focus'?'返回今日概览':'进入专注模式'} aria-pressed={tab==='focus'} onClick={()=>setTab(tab==='focus'?'today':'focus')}>{tab==='focus'?'退出专注':'专注模式'}</button></>}</div>{tab==='focus'?<div className="focus-page-heading"><div ref={setFocusClockContainer} className="focus-header-clock"/><div ref={setFocusStateContainer} className="focus-state-slot"/></div>:<h1>{tab==='today'?'今日概览':tab==='planlog'||tab==='history'?'时间规划':tab==='stats'?'统计分析':'项目管理'}</h1>}{tab!=='focus'&&<EditableSubtitle value={preferences.subtitle} onSave={savePreferences}/>}{tab==='today'&&currentStreak>0&&<p className="streak-banner" role="status">已连续达标{currentStreak}天！</p>}</div>
    <div className="header-controls">
     <div className="backup-actions">
-     {tab==='today'&&<button type="button" className="secondary mindfulness-trigger" aria-label={mindfulness.savePending?'重试保存正念记录':'正念音频'}
-      title={mindfulness.savePending?'重试保存正念记录':mindfulnessActive?'结束正念':mindfulness.file?`播放 ${mindfulness.file.name}`:'选择正念音频'}
-      aria-pressed={mindfulness.file?mindfulnessActive:undefined} disabled={mindfulness.busy} onClick={mindfulness.toggle}>
-      🧘{mindfulnessClock&&<span className="mindfulness-elapsed" aria-hidden="true">{mindfulnessClock}</span>}
-     </button>}
      <PomodoroTimer available={tab==='today'||tab==='planlog'} categories={categories} recordFocus={recordFocus}
       plannedTodos={unfinishedPlannedActivities} quickTodos={unfinishedQuickTodos}
       inline={tab==='focus'} inlineContainer={focusTimerContainer} clockContainer={focusClockContainer} stateContainer={focusStateContainer} confirmationContainer={focusConfirmationContainer}
@@ -522,10 +505,8 @@ function App(){
     </div>
     {tab==='focus'&&<div ref={setFocusTimerContainer} className="focus-timer-slot"/>}
     {tab==='today'&&<RecordPresetButtons presets={recordPresets.filter(preset=>preset.showShortcut!==false)} onSelect={openNew} shortcut/>}
-    {mindfulness.message&&<p className="import-help" role="status">{mindfulness.message}</p>}
    </div>
   </header>
-  <input type="file" accept="audio/*,.aif,.aiff,.m4a,.opus,.oga,.flac" hidden aria-label="选择正念音频" ref={mindfulness.picker} onChange={mindfulness.saveFile}/>
   {showAccount&&<CloudAccount sync={cloudSync} expiredLink={expiredLink} onClose={()=>{setShowAccount(false);setExpiredLink(false)}}/>}
   {cloudSync.externalChange&&<div className="overlay" style={{zIndex:1000}}><section className="modal" role="alertdialog" aria-label="另一标签页已更新账本"><h2>另一标签页已更新账本</h2><p>请刷新此页载入最新内容，避免旧页面覆盖新数据。尚未保存的表单输入会在刷新后丢失。</p><button className="primary" onClick={()=>window.location.reload()}>刷新并载入最新账本</button></section></div>}
   {SHOW_USAGE_GUIDE&&showGuide&&<div className="overlay" onClick={e=>{if(e.target===e.currentTarget)setShowGuide(false)}}><section className="modal category-modal guide" role="dialog" aria-modal="true" aria-labelledby="guide-title" onKeyDown={e=>{if(e.key==='Escape')setShowGuide(false)}}>
